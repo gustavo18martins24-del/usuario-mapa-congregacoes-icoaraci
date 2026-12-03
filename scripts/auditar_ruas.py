@@ -19,6 +19,29 @@ TIPOS = {"RUA": "RUA", "R": "RUA", "TRAVESSA": "TRAVESSA", "TV": "TRAVESSA", "TR
          "VIELA": "VIELA", "CONJUNTO": "CONJUNTO", "CONJ": "CONJUNTO", "BECO": "BECO", "RAMAL": "RAMAL", "VIA": "VIA",
          "QUADRA": "QUADRA", "LARGO": "LARGO", "PRACA": "PRACA", "ESTRADA VELHA": "ESTRADA"}
 PALAVRAS_VAZIAS = {"DE", "DA", "DO", "DAS", "DOS", "E"}
+# Números por extenso e ordinais -> algarismos ("QUINZE DE AGOSTO" = "15 DE AGOSTO", "PRIMEIRA" = "1")
+UNIDADES = {"UM": 1, "UMA": 1, "DOIS": 2, "DUAS": 2, "TRES": 3, "QUATRO": 4, "CINCO": 5, "SEIS": 6, "SETE": 7, "OITO": 8, "NOVE": 9}
+ESPECIAIS = {"DEZ": 10, "ONZE": 11, "DOZE": 12, "TREZE": 13, "QUATORZE": 14, "CATORZE": 14, "QUINZE": 15, "DEZESSEIS": 16,
+             "DEZESSETE": 17, "DEZOITO": 18, "DEZENOVE": 19, "VINTE": 20, "TRINTA": 30, "QUARENTA": 40, "CINQUENTA": 50}
+ORDINAIS = {"PRIMEIRA": 1, "PRIMEIRO": 1, "SEGUNDA": 2, "SEGUNDO": 2, "TERCEIRA": 3, "TERCEIRO": 3, "QUARTA": 4, "QUARTO": 4,
+            "QUINTA": 5, "QUINTO": 5, "SEXTA": 6, "SEXTO": 6, "SETIMA": 7, "SETIMO": 7, "OITAVA": 8, "OITAVO": 8,
+            "NONA": 9, "NONO": 9, "DECIMA": 10, "DECIMO": 10}
+SEM_NOME = re.compile(r"\bSEM (DENOMINACAO|NOME)\b|^S N$|^SN\b")
+
+
+def numeros(s):
+    ws, out, i = s.split(), [], 0
+    while i < len(ws):
+        w = ws[i]
+        if w in ORDINAIS:
+            out.append(str(ORDINAIS[w])); i += 1; continue
+        if w in ESPECIAIS or w in UNIDADES:
+            v = ESPECIAIS.get(w, UNIDADES.get(w))
+            if v >= 20 and i + 2 < len(ws) and ws[i + 1] == "E" and ws[i + 2] in UNIDADES:   # VINTE E CINCO
+                v += UNIDADES[ws[i + 2]]; i += 2
+            out.append(str(v)); i += 1; continue
+        out.append(re.sub(r"^(\d+)(A|O)$", r"\1", w)); i += 1        # 1A, 2O -> 1, 2
+    return " ".join(out)
 
 
 def norm(s):
@@ -36,6 +59,7 @@ def separar(nome):
 
 
 def nucleo(s):
+    s = numeros(s)
     s = re.sub(r"\b(PRESIDENTE|PRES|GOVERNADOR|GOV|DOUTOR|DR|PADRE|PE|CORONEL|CEL|SENADOR|SEN|DEPUTADO|DEP|SAO|SANTA|SANTO|NOSSA SENHORA|NS)\b", " ", s)
     s = re.sub(r"\bLL\b", "L", s).replace("LL", "L").replace("TH", "T").replace("Y", "I").replace("PH", "F")
     return " ".join(w for w in s.split() if w not in PALAVRAS_VAZIAS)
@@ -69,6 +93,19 @@ def ler_cnefe(caminho):
     return ruas
 
 
+def distancia_m(lat, lng, geo):
+    """Distância (m) do endereço até o traçado devolvido pelo OSM; None se não houver linha."""
+    if not geo or geo.get("type") not in ("LineString", "MultiLineString", "Polygon", "MultiPolygon"):
+        return None
+    from shapely.geometry import Point, shape
+    import math
+    k = 111_320; kx = k * math.cos(math.radians(lat))
+    g = shape(geo)
+    from shapely.ops import transform
+    g2 = transform(lambda x, y, z=None: ((x - lng) * kx, (y - lat) * k), g)
+    return round(g2.distance(Point(0, 0)), 1)
+
+
 def ponto_central(pontos):
     """Endereço real mais próximo da mediana (fica sobre a rua, não no meio de uma quadra)."""
     mlat, mlng = statistics.median(p[0] for p in pontos), statistics.median(p[1] for p in pontos)
@@ -83,7 +120,8 @@ def consultar(cnefe, cache_arq):
     for i, k in enumerate(faltam, 1):
         lat, lng = ponto_central(ruas[k]["pontos"])
         url = "https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(
-            {"lat": lat, "lon": lng, "format": "jsonv2", "zoom": 17, "addressdetails": 1, "namedetails": 1})
+            {"lat": lat, "lon": lng, "format": "jsonv2", "zoom": 17, "addressdetails": 1, "namedetails": 1,
+             "polygon_geojson": 1, "polygon_threshold": 0.00001})
         for tentativa in range(4):
             try:
                 res = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30))
@@ -93,7 +131,8 @@ def consultar(cnefe, cache_arq):
                 time.sleep(20 * (tentativa + 1))
         cache[k] = {"lat": lat, "lng": lng, "osm_rua": (res.get("address") or {}).get("road"),
                     "osm_tipo": f"{res.get('category')}/{res.get('type')}", "osm_id": f"{res.get('osm_type')}/{res.get('osm_id')}",
-                    "osm_lat": res.get("lat"), "osm_lng": res.get("lon"), "erro": res.get("erro")}
+                    "osm_lat": res.get("lat"), "osm_lng": res.get("lon"), "erro": res.get("erro"),
+                    "dist_m": distancia_m(lat, lng, res.get("geojson"))}
         if i % 25 == 0 or i == len(faltam):
             json.dump(cache, open(cache_arq, "w"), ensure_ascii=False)
             print(f"{i}/{len(faltam)}", flush=True)
@@ -111,50 +150,59 @@ def relatorio(cnefe, cache_arq, saida):
             continue
         tipo_i, nome_i = separar(r["nome"])
         osm = c["osm_rua"]
+        dist = c.get("dist_m")
         if c.get("erro"):
             classe = "erro na consulta"; sim = 0
+        elif SEM_NOME.search(norm(r["nome"])):
+            classe = "sem nome no IBGE"; sim = 0
         elif not osm:
             classe = "sem nome no OSM"; sim = 0
         else:
             tipo_o, nome_o = separar(osm)
             sim = similaridade(nome_i, nome_o)
-            if sim >= 0.92:
+            if sim < 0.75 and (dist is None or dist > 30):
+                classe = "rua não desenhada no OSM"
+            elif sim >= 0.92:
                 classe = "igual" if not tipo_i or not tipo_o or tipo_i == tipo_o else "tipo diferente"
             elif sim >= 0.75:
                 classe = "grafia diferente"
             else:
                 classe = "nome diferente"
         linhas.append({"bairro": r["bairro"], "ibge": r["nome"].title(), "osm": osm or "", "classe": classe, "sim": round(sim, 2),
-                       "enderecos": r["enderecos"], "lat": c["lat"], "lng": c["lng"],
+                       "enderecos": r["enderecos"], "lat": c["lat"], "lng": c["lng"], "dist": dist,
                        "link_osm": f"https://www.openstreetmap.org/?mlat={c['lat']}&mlon={c['lng']}#map=19/{c['lat']}/{c['lng']}",
                        "editar": f"https://www.openstreetmap.org/edit#map=19/{c['lat']}/{c['lng']}"})
-    ordem = {"nome diferente": 0, "sem nome no OSM": 1, "grafia diferente": 2, "tipo diferente": 3, "erro na consulta": 4, "igual": 5}
+    ordem = {"nome diferente": 0, "sem nome no OSM": 1, "rua não desenhada no OSM": 2, "grafia diferente": 3, "tipo diferente": 4,
+             "sem nome no IBGE": 5, "erro na consulta": 6, "igual": 7}
     linhas.sort(key=lambda l: (ordem[l["classe"]], -l["enderecos"]))
     wb = Workbook(); ws = wb.active; ws.title = "Ruas"
-    cab = ["Situação", "Bairro", "Nome no IBGE (Censo 2022)", "Nome no mapa (OSM)", "Endereços", "Similaridade", "Ver no mapa", "Editar no OSM", "Lat", "Lng"]
+    cab = ["Situação", "Bairro", "Nome no IBGE (Censo 2022)", "Nome no mapa (OSM)", "Endereços", "Similaridade", "Distância até a via (m)", "Ver no mapa", "Editar no OSM", "Lat", "Lng"]
     ws.append(cab)
-    cores = {"nome diferente": "F4CCCC", "sem nome no OSM": "FCE5CD", "grafia diferente": "FFF2CC", "tipo diferente": "FFF2CC", "igual": "D9EAD3", "erro na consulta": "EEEEEE"}
+    cores = {"nome diferente": "F4CCCC", "sem nome no OSM": "FCE5CD", "rua não desenhada no OSM": "FCE5CD", "grafia diferente": "FFF2CC",
+             "tipo diferente": "FFF2CC", "sem nome no IBGE": "EEEEEE", "igual": "D9EAD3", "erro na consulta": "EEEEEE"}
     for l in linhas:
-        ws.append([l["classe"], l["bairro"], l["ibge"], l["osm"], l["enderecos"], l["sim"], l["link_osm"], l["editar"], l["lat"], l["lng"]])
+        ws.append([l["classe"], l["bairro"], l["ibge"], l["osm"], l["enderecos"], l["sim"], l["dist"], "abrir", "editar", l["lat"], l["lng"]])
         for cel in ws[ws.max_row]:
             cel.fill = PatternFill("solid", fgColor=cores[l["classe"]])
-        ws.cell(ws.max_row, 7).hyperlink = l["link_osm"]; ws.cell(ws.max_row, 8).hyperlink = l["editar"]
+        ws.cell(ws.max_row, 8).hyperlink = l["link_osm"]; ws.cell(ws.max_row, 9).hyperlink = l["editar"]
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="2F6F6D")
-    for col, w in zip("ABCDEFGHIJ", [18, 20, 42, 42, 10, 12, 14, 14, 11, 11]):
+    for col, w in zip("ABCDEFGHIJK", [24, 20, 42, 42, 10, 12, 12, 10, 10, 11, 11]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"; ws.auto_filter.ref = ws.dimensions
     # Resumo por bairro
     rs = wb.create_sheet("Resumo por bairro")
-    rs.append(["Bairro", "Ruas", "Iguais", "Grafia/tipo diferente", "Nome diferente", "Sem nome no OSM", "% com problema"])
+    rs.append(["Bairro", "Ruas", "Iguais", "Grafia/tipo diferente", "Nome diferente", "Sem nome no OSM", "Não desenhada no OSM", "% nome errado ou ausente"])
     for b in sorted({l["bairro"] for l in linhas}):
         ls = [l for l in linhas if l["bairro"] == b]
         cnt = lambda *cs: sum(1 for l in ls if l["classe"] in cs)
         prob = cnt("nome diferente", "sem nome no OSM")
-        rs.append([b, len(ls), cnt("igual"), cnt("grafia diferente", "tipo diferente"), cnt("nome diferente"), cnt("sem nome no OSM"), round(100 * prob / len(ls), 1)])
+        validas = len(ls) - cnt("sem nome no IBGE", "erro na consulta")
+        rs.append([b, len(ls), cnt("igual"), cnt("grafia diferente", "tipo diferente"), cnt("nome diferente"), cnt("sem nome no OSM"),
+                   cnt("rua não desenhada no OSM"), round(100 * prob / max(validas, 1), 1)])
     for c in rs[1]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="2F6F6D")
-    for col, w in zip("ABCDEFG", [22, 8, 8, 20, 16, 16, 15]):
+    for col, w in zip("ABCDEFGH", [22, 8, 8, 20, 16, 16, 20, 22]):
         rs.column_dimensions[col].width = w
     wb.save(saida)
     tot = {k: sum(1 for l in linhas if l["classe"] == k) for k in ordem}
