@@ -54,16 +54,23 @@
   // O Manancial de Bênção segue o padrão das congregações. O número no canto indica o setor.
   const PINO = 'M20 50C20 50 4 31 4 19a16 16 0 0 1 32 0c0 12-16 31-16 31z';
   const ehSedeVisual = (c) => !!c.sede_area && c.area !== 'Manancial de Bênção';
-  function svgPino(sede, w) {
-    const corpo = sede ? PALETA.terracota : PALETA.teal, tinta = PALETA.creme;
+  // Cor do alfinete = setor (paleta validada para daltonismo); sem setor (Manancial) = Teal.
+  // Setores 2 (sálvia) e 5 (mostarda) são claros: desenho e número em carvão para manter o contraste.
+  const SETOR_CLARO = new Set([2, 5]);
+  const numeroArea = (area) => (area === 'Templo Central' ? 'TC' : (String(area).match(/\d+/) || [''])[0]);
+  function svgPino(sede, w, setor, area) {
+    const corpo = COR_SETOR[setor] || PALETA.teal;
+    const tinta = SETOR_CLARO.has(setor) ? PALETA.carvao : PALETA.creme;
+    const borda = SETOR_CLARO.has(setor) ? PALETA.carvao : PALETA.creme;
+    const num = sede ? numeroArea(area) : '';
     const glifo = sede
-      ? `<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" fill="${tinta}"/>`
-      : `<path d="M12 3v3M10.5 4.5h3" stroke="${tinta}" stroke-width="1.6" stroke-linecap="round"/><path d="M5 11.5 12 7l7 4.5V19H5z" fill="${tinta}"/><rect x="10.3" y="13.5" width="3.4" height="5.5" rx="1.7" fill="${corpo}"/>`;
+      ? `<text x="20" y="19.5" text-anchor="middle" dominant-baseline="central" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-weight="800" font-size="${num.length > 1 ? 14 : 17}" fill="${tinta}">${num}</text>`
+      : `<g transform="translate(8 7)"><path d="M12 3v3M10.5 4.5h3" stroke="${tinta}" stroke-width="1.6" stroke-linecap="round"/><path d="M5 11.5 12 7l7 4.5V19H5z" fill="${tinta}"/><rect x="10.3" y="13.5" width="3.4" height="5.5" rx="1.7" fill="${corpo}"/></g>`;
     const contorno = sede ? `<path d="${PINO}" fill="none" stroke="${PALETA.carvao}" stroke-width="5"/>` : '';
-    return `<svg class="svg-pino" width="${w}" height="${Math.round(w * 1.3)}" viewBox="0 0 40 52" aria-hidden="true">${contorno}<path d="${PINO}" fill="${corpo}" stroke="${tinta}" stroke-width="2.5"/><g transform="translate(8 7)">${glifo}</g></svg>`;
+    return `<svg class="svg-pino" width="${w}" height="${Math.round(w * 1.3)}" viewBox="0 0 40 52" aria-hidden="true">${contorno}<path d="${PINO}" fill="${corpo}" stroke="${sede ? PALETA.creme : borda === PALETA.carvao ? '#ffffff' : PALETA.creme}" stroke-width="2.5"/>${glifo}</svg>`;
   }
   const seloSetor = (setor) => (setor ? `<span class="num-setor" title="Setor ${setor}">${setor}</span>` : '');
-  const miniPino = (c) => `<span class="mini-pino">${svgPino(ehSedeVisual(c), 20)}${seloSetor(setorDe(c))}</span>`;
+  const miniPino = (c) => `<span class="mini-pino">${svgPino(ehSedeVisual(c), 20, setorDe(c), c.area)}${ehSedeVisual(c) ? '' : seloSetor(setorDe(c))}</span>`;
 
   // Padroniza a grafia da área: "1", "01", "AREA 1", "1ª Área", "Área-01" → "Área 1".
   function normalizarArea(bruto) {
@@ -228,7 +235,7 @@
       const w = tipo === 'sede' ? 34 : 28, h = Math.round(w * 1.3);
       const icone = L.divIcon({
         className: '', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4],
-        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}">${svgPino(tipo === 'sede', w)}${seloSetor(setorDe(c))}<div class="rotulo">${esc(c.nome)}</div></div>`,
+        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}">${svgPino(tipo === 'sede', w, setorDe(c), c.area)}${tipo === 'sede' ? '' : seloSetor(setorDe(c))}<div class="rotulo">${esc(c.nome)}</div></div>`,
       });
       const m = L.marker([c.lat, c.lng], {
         icon: icone, draggable: arrastar && podeEditar(c), title: `${c.nome} – ${c.area}`,
@@ -348,7 +355,8 @@
   const legendaMapa = L.control({ position: 'bottomleft' });
   legendaMapa.onAdd = () => {
     const d = L.DomUtil.create('div', 'legenda-mapa');
-    d.innerHTML = `<span>${svgPino(false, 15)} Congregação</span><span>${svgPino(true, 17)} Sede / Templo Central</span><span>${seloSetor('1')} nº = setor</span>`;
+    d.innerHTML = [1, 2, 3, 4, 5].map((st) => `<span><i class="leg-setor" style="background:${COR_SETOR[st]}"></i>Setor ${st}</span>`).join('') +
+      `<span>${svgPino(true, 17, 3, 'Área 7')} sede (nº da área)</span><span>${svgPino(false, 15, 3)} congregação</span>`;
     L.DomEvent.disableClickPropagation(d);
     return d;
   };
