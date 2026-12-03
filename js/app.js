@@ -70,7 +70,7 @@
     return `<svg class="svg-pino" width="${w}" height="${Math.round(w * 1.3)}" viewBox="0 0 40 52" aria-hidden="true">${contorno}<path d="${PINO}" fill="${corpo}" stroke="${sede ? PALETA.creme : borda === PALETA.carvao ? '#ffffff' : PALETA.creme}" stroke-width="2.5"/>${glifo}</svg>`;
   }
   const seloSetor = (setor) => (setor ? `<span class="num-setor" title="Setor ${setor}">${setor}</span>` : '');
-  const miniPino = (c) => `<span class="mini-pino">${svgPino(ehSedeVisual(c), 20, setorDe(c), c.area)}${ehSedeVisual(c) ? '' : seloSetor(setorDe(c))}</span>`;
+  const miniPino = (c) => `<span class="mini-pino">${svgPino(ehSedeVisual(c), 20, setorDe(c), c.area)}</span>`;
 
   // Padroniza a grafia da área: "1", "01", "AREA 1", "1ª Área", "Área-01" → "Área 1".
   function normalizarArea(bruto) {
@@ -235,7 +235,7 @@
       const w = tipo === 'sede' ? 34 : 28, h = Math.round(w * 1.3);
       const icone = L.divIcon({
         className: '', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4],
-        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}">${svgPino(tipo === 'sede', w, setorDe(c), c.area)}${tipo === 'sede' ? '' : seloSetor(setorDe(c))}<div class="rotulo">${esc(c.nome)}</div></div>`,
+        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}">${svgPino(tipo === 'sede', w, setorDe(c), c.area)}<div class="rotulo">${esc(c.nome)}</div></div>`,
       });
       const m = L.marker([c.lat, c.lng], {
         icon: icone, draggable: arrastar && podeEditar(c), title: `${c.nome} – ${c.area}`,
