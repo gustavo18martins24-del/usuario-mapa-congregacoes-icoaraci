@@ -32,7 +32,7 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? 'âœ…' : 'â
   await ctx.addInitScript((e) => { if (!localStorage.getItem('supabase-simulado')) localStorage.setItem('supabase-simulado', JSON.stringify(e)); }, estado);
   const p = await ctx.newPage(); const erros = []; p.on('pageerror', (e) => erros.push(e.message));
   let dialogos = 0; p.on('dialog', (d) => { dialogos++; d.dismiss(); });
-  await p.goto(BASE); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(1500);
+  await p.goto(BASE + '#mapa'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(1500);
   await p.click('[data-aba=cadastro]'); await p.locator('summary', { hasText: 'Importar planilha' }).click();
   await p.setInputFiles('#arquivo', planilha); await p.waitForTimeout(2500);
   console.log((await p.innerText('#resultado-import')).replace(/\n+/g, ' | '));

@@ -95,7 +95,7 @@
   // ================= LOGIN =================
   let modoLogin = 'entrar';
   function mostrarTela(id) {
-    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#app'].forEach((t) => { $(t).hidden = t !== id; });
+    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#app'].forEach((t) => { $(t).hidden = t !== id; });
   }
   $$('.abas-login button').forEach((b) => b.addEventListener('click', () => {
     modoLogin = b.dataset.modo;
@@ -923,28 +923,102 @@
   }
 
   let appAberto = false;
+  // ================= TELA INICIAL E NAVEGAÇÃO =================
+  const ICONES = {
+    rel: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13l2 2 4-4"/>',
+    mapa: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+    usuarios: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
+    membros: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
+    crianca: '<circle cx="12" cy="7" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/><path d="M12 13v4"/>',
+    pend: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M8 3v4M16 3v4M8 14h4"/>',
+  };
+  const icone = (k) => `<svg class="ini-ic" viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>`;
+  let pendentesCache = 0, mapaJaAberto = false;
+
+  async function contarPendentes() {
+    if (!ehAdmin() || Dados.modo !== 'nuvem') return 0;
+    try { pendentesCache = (await Dados.perfis()).filter((p) => p.papel === 'pendente').length; } catch { /* mantém */ }
+    return pendentesCache;
+  }
+  function desenharInicio() {
+    const primeiro = (perfil.nome || perfil.email || '').split(' ')[0];
+    const h = new Date().getHours();
+    $('#ini-ola').textContent = `${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'}${primeiro && Dados.modo !== 'local' ? `, ${primeiro}` : ''}`;
+    const data = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('#ini-data').textContent = `${data.charAt(0).toUpperCase()}${data.slice(1)} · o que vamos cuidar hoje?`;
+
+    const total = congregacoes.length, noMapa = posicionadas().length;
+    const minhasFora = congregacoes.filter((c) => podeEditar(c) && !temPos(c)).length;
+    const semSede = areas.filter((a) => !ESPECIAIS.includes(a.nome) && !sedeDa(a.nome)).length;
+    const itens = [];
+    if (pendentesCache) itens.push(['#59718A', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#usuarios']);
+    if (minhasFora) itens.push(['#D4A72C', `${minhasFora} ${minhasFora === 1 ? 'congregação' : 'congregações'} ${papel() === 'editor' ? `da ${perfil.area} ` : ''}fora do mapa`, 'Posicionar', '#cadastro']);
+    if (ehAdmin() && semSede) itens.push(['#E07A47', `${semSede} ${semSede === 1 ? 'área' : 'áreas'} sem sede definida`, 'Ver', '#mapa']);
+    $('#ini-hoje').innerHTML = itens.length
+      ? itens.map(([cor, txt, acao, rota]) => `<li><span class="ini-bola" style="background:${cor}"></span><span class="ini-txt">${esc(txt)}</span><a href="${rota}">${acao} ›</a></li>`).join('')
+      : '<li class="ini-ok">✨ Tudo em dia por aqui.</li>';
+
+    const cartoes = [
+      { k: 'rel', cor: '#E07A47', titulo: 'Relatório Espiritual', sub: 'Entregas por área, atrasos e cobrança', breve: true },
+      { k: 'mapa', cor: '#2F6F6D', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
+      ehAdmin() && Dados.modo === 'nuvem' && { k: 'usuarios', cor: '#59718A', titulo: 'Usuários',
+        sub: pendentesCache ? `<b>${pendentesCache}</b> aguardando aprovação` : 'Aprovar e gerenciar acessos', rota: '#usuarios' },
+      { k: 'membros', cor: '#8FA68F', titulo: 'Membros', sub: 'Cadastro e transferências', breve: true },
+      { k: 'crianca', cor: '#D4A72C', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
+      { k: 'pend', cor: '#5B3A62', titulo: 'Pendências', sub: 'Envelopes, cartas e prazos', breve: true },
+    ].filter(Boolean);
+    $('#ini-grade').innerHTML = cartoes.map((c) => {
+      const corpo = `<div class="ini-lin"><span class="ini-icbox" style="background:${c.cor}">${icone(c.k)}</span>${c.breve ? '<span class="etq-breve">Em breve</span>' : ''}</div>
+        <h3>${c.titulo}</h3><p>${c.sub}</p>`;
+      return c.breve ? `<div class="ini-card breve" aria-disabled="true">${corpo}</div>` : `<a class="ini-card" href="${c.rota}" data-ir="${c.rota.slice(1)}">${corpo}</a>`;
+    }).join('');
+  }
+
+  function abrirMapa(aba) {
+    mostrarTela('#app');
+    mapa.invalidateSize();
+    if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), { padding: [10, 10] }); mapaJaAberto = true; }
+    const botao = aba && $(`#abas-principais [data-aba="${aba}"]`);
+    if (botao && !botao.hidden) botao.click();
+  }
+  async function navegar() {
+    if (!perfil || perfil.papel === 'pendente' || !appAberto) return;
+    const rota = location.hash.replace('#', '');
+    if (rota === 'mapa') abrirMapa('congregacoes');
+    else if (rota === 'cadastro') abrirMapa('cadastro');
+    else if (rota === 'usuarios') abrirMapa('usuarios');
+    else { mostrarTela('#tela-inicio'); desenharInicio(); await contarPendentes(); desenharInicio(); }
+  }
+  window.addEventListener('hashchange', navegar);
+
   async function abrirApp() {
     perfil = await Dados.meuPerfil();
     if (!perfil) { mostrarTela('#tela-login'); return; }
     if (perfil.papel === 'pendente') { $('#pendente-email').textContent = perfil.email; mostrarTela('#tela-pendente'); return; }
-    mostrarTela('#app');
-    if (appAberto) return; appAberto = true;
+    if (appAberto) { navegar(); return; }
+    appAberto = true;
+    const nome = perfil.nome || perfil.email;
+    $('#ini-nome').textContent = nome;
+    $('#ini-avatar').textContent = (Dados.modo === 'local' ? 'L' : (() => { const ps = nome.split(/\s+/).filter((p) => p && !/^(d[aeo]s?|e)$/i.test(p)); return (ps[0]?.[0] || '') + (ps.length > 1 ? ps[ps.length - 1][0] : ''); })()).toUpperCase();
+    $('#ini-papel').textContent = Dados.modo === 'local' ? 'local' : PAPEIS[perfil.papel] + (perfil.papel === 'editor' && perfil.area ? ` · ${perfil.area}` : '');
+    $('#ini-aviso-local').hidden = Dados.modo !== 'local';
+    mostrarTela('#tela-inicio');
     $('#usuario-nome').textContent = perfil.nome || perfil.email;
     $('#usuario-papel').textContent = Dados.modo === 'local' ? 'local' : PAPEIS[perfil.papel] + (perfil.papel === 'editor' && perfil.area ? ` · ${perfil.area}` : '');
     $('#aviso-local').hidden = Dados.modo !== 'local';
     if (Dados.modo === 'local') $$('.btn-sair').forEach((b) => { b.hidden = true; });
     aplicarPermissoes();
-    mapa.invalidateSize();
     if (!bairros) await carregarGeografia();
     carregarIBGE().catch(() => {});
     await recarregar();
-    if (bairros) mapa.fitBounds(L.geoJSON(bairros).getBounds(), { padding: [10, 10] });
     desenharUsuarios();
+    await navegar();
     // Tempo real: alterações de outras pessoas aparecem sem recarregar.
     Dados.aoMudar(({ eventType, new: nova, old }) => {
       if (eventType === 'DELETE') congregacoes = congregacoes.filter((c) => c.id !== old.id);
       else { const i = congregacoes.findIndex((c) => c.id === nova.id); if (i >= 0) congregacoes[i] = nova; else congregacoes.push(nova); }
       atualizarTudo();
+      if (!$('#tela-inicio').hidden) desenharInicio();
     });
   }
 

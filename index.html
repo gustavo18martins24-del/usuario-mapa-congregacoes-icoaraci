@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mapa das Congregações – Distrito Icoaraci</title>
+<title>Secretaria – Distrito Icoaraci</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="css/estilo.css">
 </head>
@@ -46,12 +46,33 @@
   </form>
 </div>
 
-<!-- ============ APLICATIVO ============ -->
+<!-- ============ TELA INICIAL ============ -->
+<div id="tela-inicio" hidden>
+  <header class="ini-topo">
+    <div class="ini-marca"><span class="ini-logo" aria-hidden="true">✦</span> Secretaria · Distrito Icoaraci</div>
+    <div class="ini-usuario">
+      <span class="ini-quem"><span id="ini-nome"></span><span id="ini-papel" class="etiqueta"></span></span>
+      <span id="ini-avatar" class="ini-av" aria-hidden="true"></span>
+      <button class="btn-sair link">Sair</button>
+    </div>
+  </header>
+  <main class="ini-corpo">
+    <div class="ini-saud"><h1 id="ini-ola">Olá</h1><p id="ini-data"></p></div>
+    <div id="ini-aviso-local" class="aviso" hidden><b>Modo local:</b> os dados ficam só neste navegador.</div>
+    <section class="ini-hoje" aria-labelledby="ini-hoje-titulo">
+      <h2 id="ini-hoje-titulo">Para hoje</h2>
+      <ul id="ini-hoje"><li class="dica">Carregando…</li></ul>
+    </section>
+    <nav class="ini-grade" id="ini-grade" aria-label="Ferramentas"></nav>
+  </main>
+</div>
+
+<!-- ============ MAPA (ferramenta) ============ -->
 <div id="app" hidden>
   <aside id="painel">
     <header>
       <div class="topo">
-        <div><h1>Distrito Icoaraci</h1><p class="sub">Mapa das congregações · Belém – PA</p></div>
+        <div><a href="#inicio" class="voltar-inicio">← Início</a><h1>Mapa das Congregações</h1><p class="sub">Distrito Icoaraci · Belém – PA</p></div>
         <div class="usuario"><span id="usuario-nome"></span><span id="usuario-papel" class="etiqueta"></span><button class="btn-sair link">Sair</button></div>
       </div>
       <div id="aviso-local" class="aviso" hidden>

@@ -43,7 +43,10 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await sair();
 
   // Admin aprova o líder como editor da Área 6
-  await entrar('admin@teste', 'segredo1'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(1500);
+  await entrar('admin@teste', 'segredo1'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1500);
+  confere((await p.textContent('#ini-hoje')).includes('1 usuário aguardando aprovação'), 'início do admin: "Para hoje" mostra o usuário pendente');
+  confere(await p.locator('#ini-grade a[data-ir=usuarios]').count() === 1, 'início do admin tem o cartão Usuários');
+  await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   confere((await p.textContent('#usuario-papel')).includes('Admin'), 'admin logado');
   confere(await p.isVisible('[data-aba=usuarios]') && (await p.textContent('[data-aba=usuarios]')).includes('(1)'), 'aba Usuários mostra 1 pendente');
   await p.click('[data-aba=usuarios]'); await p.waitForTimeout(400);
@@ -65,7 +68,10 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await sair();
 
   // Editor da Área 6: só edita a própria área
-  await entrar('lider@teste', 'segredo2'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(1500);
+  await entrar('lider@teste', 'segredo2'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1500);
+  confere((await p.textContent('#ini-hoje')).includes('da Área 6 fora do mapa'), 'início do editor: "Para hoje" mostra as da sua área');
+  confere(await p.locator('#ini-grade a[data-ir=usuarios]').count() === 0, 'editor não vê o cartão Usuários');
+  await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   confere((await p.textContent('#usuario-papel')).includes('Editor · Área 6'), 'editor logado com a área no cabeçalho');
   confere(!(await p.isVisible('[data-aba=usuarios]')), 'editor não vê a aba Usuários');
   await p.click('[data-aba=cadastro]');
@@ -85,7 +91,8 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
 
   // Leitor: só visualiza
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('supabase-simulado')); s.perfis.find((x) => x.email === 'lider@teste').papel = 'leitor'; localStorage.setItem('supabase-simulado', JSON.stringify(s)); });
-  await entrar('lider@teste', 'segredo2'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(1200);
+  await entrar('lider@teste', 'segredo2'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1200);
+  await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   confere(!(await p.isVisible('[data-aba=cadastro]')) && await p.locator('#lista [data-acao=editar]').count() === 0, 'leitor não vê Cadastro nem botões de edição');
   confere((await p.textContent('#lista')).includes('Responsável Área 6'), 'leitor vê o responsável de cada área');
   await sair();
