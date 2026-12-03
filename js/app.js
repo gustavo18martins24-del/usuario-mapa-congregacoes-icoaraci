@@ -1006,9 +1006,14 @@
     // Colunas do mês escolhido
     const mes = rel.mes;
     const porStatus = { atr: [], inc: [], prazo: [], ok: [], fut: [] };
-    areas.forEach((a) => porStatus[statusRel(a.nome, mes)].push(a));
+    const q = norm($('#rel-busca').value);
+    const casa = (a) => !q || norm(`${a.nome} setor ${a.setor || ''} ${responsavelDe(a.nome)} ` +
+      congregacoes.filter((c) => c.area === a.nome).map((c) => c.nome).join(' ')).includes(q);
+    const visiveis = areas.filter(casa);
+    if (!visiveis.length) { $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">Nenhuma área encontrada para “${esc($('#rel-busca').value)}”.</p>`; return; }
+    visiveis.forEach((a) => porStatus[statusRel(a.nome, mes)].push(a));
     const ordenar = (xs) => xs.sort((x, y) => mesesDevidos(y.nome).length - mesesDevidos(x.nome).length || ordemArea(x.nome) - ordemArea(y.nome));
-    if (porStatus.fut.length === areas.length) {
+    if (porStatus.fut.length === visiveis.length) {
       $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">${MESES[mes - 1]} ainda não terminou. Os relatórios vencem em <b>5 de ${MESES[mes % 12]}</b>.</p>`;
       return;
     }
@@ -1034,9 +1039,17 @@
       <div class="l1"><b>${esc(a.nome)}</b>${a.setor ? `<small>Setor ${a.setor}</small>` : mana ? '<small>sem cobrança</small>' : ''}
         ${devidos.length ? `<span class="rel-deve ${cls}" title="Meses atrasados: ${devidos.map((m) => MESES[m - 1]).join(', ')}">deve ${devidos.length}</span>` : ''}</div>
       <div class="rel-tl">${ticks}</div>
+      ${congregacaoBuscada(a)}
       <div class="l3"><span>${esc(responsavelDe(a.nome))}</span><span class="rel-acoes">${acoes.join('')}</span></div></article>`;
   }
 
+  $('#rel-busca').addEventListener('input', () => desenharRelatorio());
+  // Quando a busca encontra uma congregação (e não a área), mostra qual é no cartão.
+  function congregacaoBuscada(a) {
+    const q = norm($('#rel-busca').value); if (!q || norm(a.nome).includes(q)) return '';
+    const achadas = congregacoes.filter((c) => c.area === a.nome && norm(c.nome).includes(q)).map((c) => c.nome);
+    return achadas.length ? `<div class="rel-achou">⌕ ${achadas.map(esc).join(', ')}</div>` : '';
+  }
   $('#rel-meses').addEventListener('click', (e) => { const b = e.target.closest('[data-mes]'); if (b) { rel.mes = +b.dataset.mes; desenharRelatorio(); } });
   let relAlvo = null;
   $('#rel-colunas').addEventListener('click', async (e) => {

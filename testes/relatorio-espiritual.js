@@ -87,6 +87,17 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '�
   confere(/áreas? com Relatório Espiritual atrasado/.test(hoje), 'início: "Para hoje" mostra áreas com relatório atrasado');
   confere((await p.textContent('#ini-grade a[data-ir=relatorio]')).includes('áreas em dia'), 'cartão do relatório com o resumo do ano');
   await p.screenshot({ path: path.join(process.argv[2] || '.', 'teste-rel-inicio.png') });
+  // busca
+  await p.goto(BASE + '#relatorio'); await p.waitForSelector('#tela-relatorio:not([hidden])'); await p.selectOption('#rel-ano', '2025'); await p.waitForTimeout(400);
+  await p.fill('#rel-busca', 'shekinah'); await p.waitForTimeout(200);
+  let vis = await p.$$eval('.rel-card', (cs) => cs.map((c) => c.dataset.area));
+  confere(vis.length === 1 && vis[0] === 'Área 2' && (await p.textContent('.rel-achou')).includes('Shekinah'), `busca por congregação mostra a área (${vis.join(', ')})`);
+  await p.fill('#rel-busca', 'leandro'); await p.waitForTimeout(200);
+  vis = await p.$$eval('.rel-card', (cs) => cs.map((c) => c.dataset.area));
+  confere(vis.length === 1 && vis[0] === 'Área 14', 'busca por supervisor');
+  await p.fill('#rel-busca', 'zzzz'); await p.waitForTimeout(200);
+  confere((await p.textContent('#rel-colunas')).includes('Nenhuma área encontrada'), 'busca sem resultado: mensagem');
+  await p.fill('#rel-busca', '');
   // JSON inválido
   await p.goto(BASE + '#relatorio'); await p.waitForSelector('#tela-relatorio:not([hidden])');
   await p.click('#rel-btn-importar'); await p.fill('#imp-texto', '{ isso não é json'); await p.click('#imp-enviar'); await p.waitForTimeout(300);

@@ -375,3 +375,8 @@ a.ini-card:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2
 #tela-relatorio { overflow-x: hidden; }
 .rel-col, .rel-card { min-width: 0; }
 .rel-card .l3 { flex-wrap: wrap; }
+
+#rel-busca { width: 260px; margin: 0; padding: 7px 10px; }
+.rel-achou { margin-top: 6px; font-size: 12px; color: var(--teal); font-weight: 600; }
+@media (max-width: 600px) { #rel-busca { width: 100%; order: 10; } }
+@media (prefers-color-scheme: dark) { .rel-achou { color: #7cc1bd; } }
