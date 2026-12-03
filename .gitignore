@@ -1,3 +1,4 @@
 node_modules/
 .DS_Store
 supabase/privado/
+__pycache__/
