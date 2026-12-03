@@ -6,7 +6,8 @@ a rua naquele ponto. Compara os dois nomes e classifica.
 
 Uso:
   python3 scripts/auditar_ruas.py consultar <cnefe.csv> <cache.json>   # demorado: 1 consulta a cada 1,5 s, retomável
-  python3 scripts/auditar_ruas.py relatorio <cnefe.csv> <cache.json> <saida.xlsx>
+  python3 scripts/auditar_ruas.py confirmar <cnefe.csv> <cache.json> <cache2.json>   # 2ª passada nas suspeitas
+  python3 scripts/auditar_ruas.py relatorio <cnefe.csv> <cache.json> <saida.xlsx> [cache2.json]
 """
 import csv, json, os, re, statistics, sys, time, unicodedata, urllib.parse, urllib.request
 from difflib import SequenceMatcher
@@ -101,8 +102,8 @@ def distancia_m(lat, lng, geo):
     import math
     k = 111_320; kx = k * math.cos(math.radians(lat))
     g = shape(geo)
-    from shapely.ops import transform
-    g2 = transform(lambda x, y, z=None: ((x - lng) * kx, (y - lat) * k), g)
+    from shapely import transform as _t
+    g2 = _t(g, lambda c: (c - [lng, lat]) * [kx, k])
     return round(g2.distance(Point(0, 0)), 1)
 
 
@@ -139,35 +140,86 @@ def consultar(cnefe, cache_arq):
         time.sleep(1.5)
 
 
-def relatorio(cnefe, cache_arq, saida):
+def classificar(r, c):
+    """Classe de uma rua pela 1ª consulta: (classe, similaridade, distância até a via, nome no OSM)."""
+    tipo_i, nome_i = separar(r["nome"])
+    osm = c["osm_rua"]
+    dist = c.get("dist_m")
+    if c.get("erro"):
+        return "erro na consulta", 0, dist, osm
+    if SEM_NOME.search(norm(r["nome"])):
+        return "sem nome no IBGE", 0, dist, osm
+    if not osm:
+        return "sem nome no OSM", 0, dist, osm
+    tipo_o, nome_o = separar(osm)
+    sim = similaridade(nome_i, nome_o)
+    if sim < 0.75 and (dist is None or dist > 30):
+        return "rua não desenhada no OSM", sim, dist, osm
+    if sim >= 0.92:
+        return ("igual" if not tipo_i or not tipo_o or tipo_i == tipo_o else "tipo diferente"), sim, dist, osm
+    if sim >= 0.75:
+        return "grafia diferente", sim, dist, osm
+    return "nome diferente", sim, dist, osm
+
+
+SUSPEITAS = {"nome diferente", "sem nome no OSM", "rua não desenhada no OSM"}
+
+
+def buscar_nome_perto(nome, pontos, folga=0.003):
+    """Procura no OSM uma via com o nome do IBGE dentro da área dos endereços (+ ~330 m)."""
+    s_ = min(p[0] for p in pontos) - folga; n_ = max(p[0] for p in pontos) + folga
+    w_ = min(p[1] for p in pontos) - folga; e_ = max(p[1] for p in pontos) + folga
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+        {"q": nome.title(), "format": "jsonv2", "limit": 10, "dedupe": 0, "viewbox": f"{w_},{n_},{e_},{s_}", "bounded": 1})
+    erro = None
+    for tentativa in range(4):
+        try:
+            res = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30))
+            alvo = separar(nome)[1]
+            achados = [r.get("name") for r in res if r.get("category") == "highway" and r.get("name")
+                       and similaridade(alvo, separar(r["name"])[1]) >= 0.75]
+            return {"achou": bool(achados), "nome_osm": achados[0] if achados else None}
+        except Exception as e:  # noqa: BLE001
+            erro = str(e); time.sleep(20 * (tentativa + 1))
+    return {"erro": erro}
+
+
+def confirmar(cnefe, cache_arq, cache2_arq):
+    """2ª passada: para cada rua suspeita, procura o nome do IBGE no OSM perto dos endereços dela.
+    Se existir, a divergência era de esquina/largura da via (o OSM tem o nome certo)."""
+    ruas = ler_cnefe(cnefe); cache = json.load(open(cache_arq))
+    cache2 = json.load(open(cache2_arq)) if os.path.exists(cache2_arq) else {}
+    alvos = [k for k in cache if k in ruas and k not in cache2 and ruas[k]["pontos"]
+             and classificar(ruas[k], cache[k])[0] in SUSPEITAS]
+    print(f"{len(alvos)} ruas suspeitas a confirmar", flush=True)
+    for i, k in enumerate(alvos, 1):
+        cache2[k] = buscar_nome_perto(ruas[k]["nome"], ruas[k]["pontos"]); time.sleep(1.5)
+        if i % 20 == 0 or i == len(alvos):
+            json.dump(cache2, open(cache2_arq, "w"), ensure_ascii=False); print(f"{i}/{len(alvos)}", flush=True)
+
+
+def reclassificar(r, classe, sim, osm, conf):
+    """Combina a 1ª consulta com a busca do nome do IBGE nas redondezas."""
+    if not conf or classe not in SUSPEITAS or conf.get("erro"):
+        return classe, sim, osm
+    if conf.get("achou"):   # o OSM tem uma via com esse nome ali perto: não é problema de nome
+        o = conf["nome_osm"]
+        return "igual", similaridade(separar(r["nome"])[1], separar(o)[1]), o
+    return classe, sim, osm
+
+
+def relatorio(cnefe, cache_arq, saida, cache2_arq=None):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     ruas = ler_cnefe(cnefe); cache = json.load(open(cache_arq))
+    cache2 = json.load(open(cache2_arq)) if cache2_arq and os.path.exists(cache2_arq) else {}
     linhas = []
     for k, r in ruas.items():
         c = cache.get(k)
         if not c:
             continue
-        tipo_i, nome_i = separar(r["nome"])
-        osm = c["osm_rua"]
-        dist = c.get("dist_m")
-        if c.get("erro"):
-            classe = "erro na consulta"; sim = 0
-        elif SEM_NOME.search(norm(r["nome"])):
-            classe = "sem nome no IBGE"; sim = 0
-        elif not osm:
-            classe = "sem nome no OSM"; sim = 0
-        else:
-            tipo_o, nome_o = separar(osm)
-            sim = similaridade(nome_i, nome_o)
-            if sim < 0.75 and (dist is None or dist > 30):
-                classe = "rua não desenhada no OSM"
-            elif sim >= 0.92:
-                classe = "igual" if not tipo_i or not tipo_o or tipo_i == tipo_o else "tipo diferente"
-            elif sim >= 0.75:
-                classe = "grafia diferente"
-            else:
-                classe = "nome diferente"
+        classe, sim, dist, osm = classificar(r, c)
+        classe, sim, osm = reclassificar(r, classe, sim, osm, cache2.get(k))
         linhas.append({"bairro": r["bairro"], "ibge": r["nome"].title(), "osm": osm or "", "classe": classe, "sim": round(sim, 2),
                        "enderecos": r["enderecos"], "lat": c["lat"], "lng": c["lng"], "dist": dist,
                        "link_osm": f"https://www.openstreetmap.org/?mlat={c['lat']}&mlon={c['lng']}#map=19/{c['lat']}/{c['lng']}",
@@ -213,5 +265,7 @@ def relatorio(cnefe, cache_arq, saida):
 if __name__ == "__main__":
     if sys.argv[1] == "consultar":
         consultar(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "confirmar":
+        confirmar(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
-        relatorio(sys.argv[2], sys.argv[3], sys.argv[4])
+        relatorio(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else None)
