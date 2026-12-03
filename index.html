@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Secretaria – Distrito Icoaraci</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
@@ -223,7 +224,7 @@
       <div id="lista-usuarios"></div>
     </section>
 
-    <footer>Mapa base © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></footer>
+    <footer>Mapa base © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · nomes de ruas: IBGE (Censo 2022)</footer>
   </aside>
 
   <main id="mapa"></main>
@@ -302,6 +303,9 @@
 <datalist id="lista-localidades"></datalist>
 
 <script src="vendor/leaflet.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/leaflet-maplibre-gl.js"></script>
+<script src="js/mapa-base.js"></script>
 <script src="vendor/turf.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/supabase.js"></script>

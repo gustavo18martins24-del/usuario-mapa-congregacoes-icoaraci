@@ -8,7 +8,8 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
 - Fonte: *Demonstrativo de Áreas – Ano/2026*, em `data/estrutura.json`
 
 ## Funcionalidades
-- **Mapa base:** ruas (OpenStreetMap), satélite e **limites oficiais dos 12 bairros** da área de estudo (IBGE, Censo 2022): os 9 bairros de Icoaraci, mais Tapanã, Parque Verde e Pratinha
+- **Mapa base "Mapa da Secretaria" (padrão):** mapa vetorial gratuito (OpenStreetMap via OpenFreeMap, desenhado com MapLibre) com vias destacadas, pontos de referência e, nos 12 bairros, os **nomes oficiais das ruas** da Base de Faces de Logradouros do IBGE (Censo 2022). Alternativas no botão de camadas: ruas do OpenStreetMap e satélite. Sem suporte a WebGL, o site usa o OpenStreetMap automaticamente.
+- **Bairros:** **limites oficiais dos 12 bairros** da área de estudo (IBGE, Censo 2022): os 9 bairros de Icoaraci, mais Tapanã, Parque Verde e Pratinha
 - **Localidades:** Tapajós (Tapanã) e Eduardo Angelim (Parque Guajará)
 - **Estudo demográfico (IBGE, Censo 2022)**, com base em 477 setores censitários e 308.474 habitantes:
   - mapas temáticos de densidade, renda média do responsável, favelas e comunidades urbanas e distância até a congregação mais próxima
@@ -86,6 +87,8 @@ node testes/relatorio-espiritual.js
 
 O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. O terceiro roda os testes de interface (login e permissões) com o Supabase simulado.
 
+- `scripts/gerar_mapa_base.py`: gera `data/ruas_ibge_eixos.geojson` (eixo e nome oficial de cada rua) e `data/area_estudo.geojson`
+- `scripts/auditar_ruas.py`: compara os nomes do OpenStreetMap com o CNEFE 2022 (relatório de ruas divergentes)
 - `scripts/preparar_ibge.py`: baixa e processa a malha e os agregados do Censo 2022 em `data/ibge_*.geojson`. A lista de bairros da área de estudo fica no início do script.
 - `scripts/gerar_seed.py`: gera `supabase/seed.sql` a partir de `data/estrutura.json`
 

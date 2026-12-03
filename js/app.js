@@ -138,7 +138,16 @@
   const ruas = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
   const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' });
-  L.control.layers({ 'Ruas (OpenStreetMap)': ruas, 'Satélite': satelite }, null, { position: 'topright' }).addTo(mapa);
+  const controleCamadas = L.control.layers({ 'Ruas (OpenStreetMap)': ruas, 'Satélite': satelite }, null, { position: 'topright' }).addTo(mapa);
+  // Mapa da Secretaria (vetorial, nomes oficiais do IBGE) vira a base padrão; se o navegador não suportar, fica o OSM.
+  (async () => {
+    try {
+      const vetorial = await MapaBase.criarCamada();
+      if (!vetorial) return;
+      controleCamadas.addBaseLayer(vetorial, 'Mapa da Secretaria (nomes oficiais)');
+      if (mapa.hasLayer(ruas)) { vetorial.addTo(mapa); mapa.removeLayer(ruas); }
+    } catch (err) { console.warn('Mapa vetorial indisponível; usando o OpenStreetMap.', err); }
+  })();
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(mapa);
 
   mapa.createPane('temas').style.zIndex = 350;   // mapas temáticos ficam abaixo dos limites e marcadores
