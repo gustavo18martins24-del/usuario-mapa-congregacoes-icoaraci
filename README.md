@@ -29,6 +29,23 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
 | Editor   | Além de ver, posicionar e editar as congregações **da sua área** |
 | Admin    | Tudo, mais importar planilha, excluir e aprovar usuários |
 
+## Relatório Espiritual (admin)
+- Visão por mês: as áreas aparecem em colunas (Atrasadas, Conferir lançamento, No prazo e Entregues), com a linha do tempo do ano e o selo "deve X" (amarelo 1–2, laranja 3–5, vermelho 6+).
+- Prazo de entrega: dia 5 do mês seguinte. O site decide sozinho "no prazo" ou "atrasado" pela data de hoje. "Lançamento incompleto" **não** conta como atraso.
+- O Manancial de Bênção aparece, mas sem cobrança.
+- Botão **Cobrar**: abre a mensagem pronta para o supervisor (copiar ou WhatsApp).
+- **Importar conferência (JSON)**: grava ou substitui por área + ano + mês. Contrato:
+  ```json
+  { "gerado_em": "2026-12-06T09:00:00-03:00", "origem": "selfmaster", "ano": 2026,
+    "meses_conferidos": [1,2,3,4,5,6,7,8,9,10,11],
+    "registros": [ { "area": "Área 9", "mes": 10, "status": "entregue" },
+                   { "area": "Área 12", "mes": 10, "status": "lancamento_incompleto", "lancadas": ["..."], "faltando": ["..."] },
+                   { "area": "Área 5", "mes": 10, "status": "nao_lancado" } ],
+    "nao_reconhecidas": ["NOME DO SELFMASTER QUE NÃO CASOU"] }
+  ```
+  `area` deve ser igual a `areas.nome`. A lista de congregações por área fica publicada em `data/estrutura.json`, e os apelidos do Selfmaster em `data/apelidos_selfmaster.json`.
+- Banco: rode `supabase/relatorio_espiritual.sql` no SQL Editor (depois do `schema.sql`).
+
 ## Como colocar no ar
 
 ### 1. Banco de dados (Supabase, gratuito)
@@ -61,6 +78,10 @@ PGHOST=... PGUSER=postgres supabase/testes/rodar.sh
 
 ```bash
 node testes/interface-online.js
+```
+
+```bash
+node testes/relatorio-espiritual.js
 ```
 
 O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. O terceiro roda os testes de interface (login e permissões) com o Supabase simulado.

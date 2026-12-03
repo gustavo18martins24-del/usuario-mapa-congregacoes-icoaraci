@@ -22,6 +22,24 @@
     }
     if (tabela === 'areas') return ok(ver(p) ? linhas.slice().sort((a, b) => a.ordem - b.ordem) : []);
     if (tabela === 'historico') return ok([]);
+    if (tabela === 'relatorios_espirituais' || tabela === 'conferencias_relatorio') {
+      if (p.papel !== 'admin') return st.op === 'select' ? ok([]) : falha('new row violates row-level security policy');
+      s[tabela] = s[tabela] || [];
+      if (st.op === 'select') {
+        let r = s[tabela].filter(filtra);
+        if (st.ordem) r.sort((a, b) => (a[st.ordem] < b[st.ordem] ? 1 : -1));
+        return ok(st.limite ? r.slice(0, st.limite) : r);
+      }
+      if (st.op === 'insert') { st.dados.forEach((d) => s[tabela].push({ ...d, importado_em: new Date().toISOString() })); gravar(s); return ok(null); }
+      if (st.op === 'upsert') {
+        st.dados.forEach((d) => {
+          const i = s[tabela].findIndex((x) => x.area === d.area && x.ano === d.ano && x.mes === d.mes);
+          if (i >= 0) s[tabela][i] = { ...d }; else s[tabela].push({ ...d });
+        });
+        gravar(s); return ok(null);
+      }
+      if (st.op === 'delete') { s[tabela] = s[tabela].filter((x) => !filtra(x)); gravar(s); return ok(null); }
+    }
     if (tabela === 'congregacoes') {
       if (st.op === 'select') return ok(ver(p) ? linhas.filter(filtra) : []);
       if (st.op === 'insert') {
@@ -43,7 +61,8 @@
     const st = { op: 'select', filtros: [], dados: null, maybe: false, retornar: false };
     const q = {
       select() { if (st.op !== 'select') st.retornar = true; return q; },
-      eq(c, v) { st.filtros.push([c, v]); return q; }, order() { return q; }, limit() { return q; },
+      eq(c, v) { st.filtros.push([c, v]); return q; }, order(c) { st.ordem = c; return q; }, limit(n) { st.limite = n; return q; },
+      upsert(d) { st.op = 'upsert'; st.dados = [].concat(d); return q; },
       maybeSingle() { st.maybe = true; return q; },
       insert(d) { st.op = 'insert'; st.dados = [].concat(d); return q; },
       update(d) { st.op = 'update'; st.dados = d; return q; },

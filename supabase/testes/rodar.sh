@@ -10,3 +10,6 @@ novo() { $P -c 'drop database if exists teste_mapa' -c 'create database teste_ma
 novo; $P -d teste_mapa -f supabase/testes/testes_permissoes.sql | grep -E 'PASSARAM'
 novo; for i in 1 2; do $P -d teste_mapa -f supabase/seed.sql -f supabase/privado/seed_responsaveis.sql >/dev/null; done
 $P -d teste_mapa -f supabase/testes/testes_carga.sql | grep -E 'OK'
+novo; $P -d teste_mapa -f supabase/seed.sql >/dev/null
+$P -d teste_mapa -f supabase/relatorio_espiritual.sql 2>/dev/null; $P -d teste_mapa -f supabase/relatorio_espiritual.sql 2>/dev/null
+$P -d teste_mapa -f supabase/testes/testes_relatorio.sql | grep -E 'OK'

@@ -313,3 +313,65 @@ a.ini-card:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2
   .ini-card .ini-lin { display: contents; }
   .ini-card .ini-icbox { order: 0; } .ini-card h3 { order: 1; } .ini-card .etq-breve { order: 2; } .ini-card p { order: 3; }
 }
+
+/* ===== Relatório Espiritual ===== */
+:root { --tick-fut: #e4ddd0; }
+#tela-relatorio { min-height: 100vh; min-height: 100dvh; background: #faf7f1; padding-bottom: 28px; }
+.rel-topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px 28px 2px; max-width: 1400px; margin: 0 auto; }
+.rel-topo .voltar-inicio { margin: 0; } .rel-topo h1 { margin: 0; font-size: 24px; color: var(--texto); } .rel-esp { flex: 1; }
+.rel-ano { display: flex; align-items: center; gap: 6px; color: var(--texto-2); font-size: 13px; }
+.rel-ano select { margin: 0; width: auto; font-weight: 600; }
+.rel-sub { margin: 4px auto 12px; padding: 0 28px; max-width: 1400px; color: var(--texto-2); font-size: 13px; }
+#rel-conteudo, .rel-vazio { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
+.rel-vazio { padding-top: 40px; text-align: center; color: var(--texto-2); } .rel-vazio h2 { color: var(--texto); }
+.rel-meses { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.rel-mes { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 8px 4px 7px; text-align: center; color: var(--texto); }
+.rel-mes b { display: block; font-size: 13px; } .rel-mes small { font-size: 11px; color: var(--texto-2); }
+.rel-barra { display: flex; height: 5px; border-radius: 3px; background: #efe9dd; margin-top: 6px; overflow: hidden; }
+.rel-barra i { display: block; height: 100%; }
+.rel-mes.on { background: var(--carvao); color: var(--creme); border-color: var(--carvao); } .rel-mes.on small { color: #b9b2a6; }
+.rel-mes.fut { opacity: .5; }
+.rel-mes:focus-visible, .rel-tick:focus-visible { outline: 2px solid var(--mostarda); outline-offset: 2px; }
+.rel-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 12px; color: var(--texto-2); }
+.rel-leg span { display: inline-flex; align-items: center; gap: 5px; } .rel-leg i { width: 14px; height: 6px; border-radius: 2px; display: inline-block; }
+.rel-leg i.fut { background: var(--tick-fut); } .rel-dica { margin-left: auto; }
+.rel-colunas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.rel-col { background: #f1ebe0; border-radius: 14px; padding: 10px; min-height: 260px; }
+.rel-col h2 { display: flex; align-items: center; gap: 8px; margin: 2px 4px 10px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-2); }
+.rel-pt { width: 10px; height: 10px; border-radius: 50%; } .rel-q { margin-left: auto; background: #fff; color: var(--texto); border-radius: 10px; padding: 1px 8px; }
+.rel-nada, .rel-vazio-mes { margin: 4px; color: var(--texto-2); font-size: 13px; } .rel-vazio-mes { padding: 30px 0; text-align: center; }
+.rel-card { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
+.rel-card.mana { opacity: .65; }
+.rel-card .l1 { display: flex; align-items: center; gap: 8px; } .rel-card .l1 b { font-size: 13.5px; } .rel-card .l1 small { color: var(--texto-2); font-size: 11.5px; }
+.rel-deve { margin-left: auto; font-size: 11px; font-weight: 700; border-radius: 9px; padding: 1px 7px; white-space: nowrap; }
+.rel-deve.am { background: #fff0c2; color: #7a5c05; } .rel-deve.la { background: #fbd9c5; color: #8a3a12; } .rel-deve.ve { background: #b23a2a; color: #fff; }
+.rel-tl { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin-top: 7px; }
+.rel-tick { height: 7px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; }
+.rel-tick.atual { outline: 2px solid var(--carvao); outline-offset: 1px; }
+.rel-card .l3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 7px; font-size: 11.5px; color: var(--texto-2); }
+.rel-card .l3 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-acoes { display: flex; gap: 4px; flex: none; }
+.rel-btn { padding: 3px 9px; border-radius: 6px; border: 1px solid var(--teal); color: var(--teal); background: #fff; font-size: 11.5px; font-weight: 600; }
+.rel-btn.leve { border-color: var(--borda); color: var(--texto-2); font-weight: 500; }
+.rel-link { border: 0; background: none; padding: 0; color: var(--texto-2); font-size: 11.5px; text-decoration: underline; }
+.dlg-rel textarea { width: 100%; font: 13.5px/1.5 system-ui, sans-serif; padding: 10px; border: 1px solid var(--borda); border-radius: 8px; background: var(--fundo); color: var(--texto); }
+.dlg-rel #imp-texto { font-family: ui-monospace, monospace; font-size: 12px; margin-top: 8px; }
+.btn-whatsapp { display: inline-block; padding: 7px 12px; border-radius: 6px; background: #1f9d55; color: #fff; text-decoration: none; font-weight: 600; }
+.conf-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .conf-cols h3 { margin: 4px 0; font-size: 13px; }
+.conf-cols ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+@media (max-width: 1000px) { .rel-colunas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rel-meses { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .rel-topo, .rel-sub, #rel-conteudo, .rel-vazio { padding-left: 16px; padding-right: 16px; }
+  .rel-colunas { grid-template-columns: 1fr; } .rel-meses { grid-template-columns: repeat(4, minmax(0, 1fr)); } .rel-dica { display: none; }
+}
+@media (prefers-color-scheme: dark) {
+  :root { --tick-fut: #3a3c41; }
+  #tela-relatorio { background: var(--fundo); }
+  .rel-mes, .rel-card, .rel-q { background: var(--fundo-2); } .rel-col { background: #26282c; }
+  .rel-barra { background: #3a3c41; } .rel-btn { background: transparent; }
+  .rel-mes.on { background: var(--creme); color: var(--carvao); } .rel-mes.on small { color: #5f6670; }
+  .rel-tick.atual { outline-color: var(--creme); }
+}
+#tela-relatorio { overflow-x: hidden; }
+.rel-col, .rel-card { min-width: 0; }
+.rel-card .l3 { flex-wrap: wrap; }

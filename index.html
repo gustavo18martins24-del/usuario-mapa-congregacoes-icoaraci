@@ -67,6 +67,28 @@
   </main>
 </div>
 
+<!-- ============ RELATÓRIO ESPIRITUAL (ferramenta, admin) ============ -->
+<div id="tela-relatorio" hidden>
+  <header class="rel-topo">
+    <a href="#inicio" class="voltar-inicio">← Início</a>
+    <h1>Relatório Espiritual</h1>
+    <span class="rel-esp"></span>
+    <label class="rel-ano">Ano <select id="rel-ano"></select></label>
+    <button id="rel-btn-importar" class="primario">Importar conferência (JSON)</button>
+  </header>
+  <p id="rel-sub" class="rel-sub"></p>
+  <div id="rel-vazio" class="rel-vazio" hidden></div>
+  <div id="rel-conteudo">
+    <nav id="rel-meses" class="rel-meses" aria-label="Meses"></nav>
+    <div class="rel-leg">
+      <span><i style="background:var(--teal)"></i>entregue</span><span><i style="background:var(--terracota)"></i>atrasado</span>
+      <span><i style="background:var(--mostarda)"></i>no prazo / conferir</span><span><i class="fut"></i>mês não encerrado</span>
+      <span class="rel-dica">Prazo: dia 5 do mês seguinte · clique num tracinho para ir ao mês</span>
+    </div>
+    <div id="rel-colunas" class="rel-colunas"></div>
+  </div>
+</div>
+
 <!-- ============ MAPA (ferramenta) ============ -->
 <div id="app" hidden>
   <aside id="painel">
@@ -235,6 +257,43 @@
       <button type="button" id="dlg-posicionar">Posicionar no mapa</button>
       <button type="button" id="dlg-cancelar">Cancelar</button>
       <button type="submit" class="primario" id="dlg-salvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-cobranca" class="dlg-rel">
+  <form method="dialog">
+    <h2>Cobrança · <span id="cob-area"></span></h2>
+    <p class="dica">Mensagem pronta para o supervisor. Você pode editar antes de enviar.</p>
+    <textarea id="cob-texto" rows="11"></textarea>
+    <p id="cob-msg" class="msg"></p>
+    <div class="linha fim">
+      <button type="button" id="cob-fechar">Fechar</button><span class="espaco"></span>
+      <button type="button" id="cob-copiar">Copiar</button>
+      <a id="cob-whatsapp" class="btn-whatsapp" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-conferir" class="dlg-rel">
+  <form method="dialog">
+    <h2 id="conf-titulo"></h2>
+    <p class="dica">Parte das congregações está lançada no Selfmaster. Como a secretaria não recebe relatório incompleto, provavelmente faltou lançar alguma.</p>
+    <div id="conf-detalhe"></div>
+    <div class="linha fim">
+      <button type="button" id="conf-fechar">Fechar</button><span class="espaco"></span>
+      <button type="button" id="conf-entregue" class="primario">Marcar como entregue</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-importar" class="dlg-rel">
+  <form method="dialog">
+    <h2>Importar conferência (JSON)</h2>
+    <p class="dica">Cole o JSON gerado pela conferência no Selfmaster ou escolha o arquivo. Cada área + mês importado substitui o que havia antes.</p>
+    <input type="file" id="imp-arquivo" accept=".json,application/json">
+    <textarea id="imp-texto" rows="9" placeholder='{"ano": 2026, "registros": [ ... ]}'></textarea>
+    <div id="imp-resultado" class="resultado"></div>
+    <div class="linha fim">
+      <button type="button" id="imp-fechar">Fechar</button><span class="espaco"></span>
+      <button type="button" id="imp-enviar" class="primario">Importar</button>
     </div>
   </form>
 </dialog>

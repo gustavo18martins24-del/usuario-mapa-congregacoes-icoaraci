@@ -106,6 +106,19 @@ window.Dados = (() => {
       return erro(await this.sb.from('historico').select('*').eq('congregacao_id', id).order('em', { ascending: false }).limit(30));
     }
     async perfis() { return erro(await this.sb.from('perfis').select('*').order('criado_em')); }
+    // ----- Relatório Espiritual (somente admin) -----
+    async relatorios(ano) { return erro(await this.sb.from('relatorios_espirituais').select('*').eq('ano', ano)); }
+    async ultimaConferencia(ano) {
+      const r = erro(await this.sb.from('conferencias_relatorio').select('*').eq('ano', ano).order('importado_em', { ascending: false }).limit(1));
+      return r && r[0] ? r[0] : null;
+    }
+    async gravarRelatorios(linhas) {
+      if (linhas.length) erro(await this.sb.from('relatorios_espirituais').upsert(linhas, { onConflict: 'area,ano,mes' }));
+    }
+    async removerRelatorio(area, ano, mes) {
+      erro(await this.sb.from('relatorios_espirituais').delete().eq('area', area).eq('ano', ano).eq('mes', mes));
+    }
+    async registrarConferencia(c) { erro(await this.sb.from('conferencias_relatorio').insert(c)); }
     async atualizarPerfil(id, campos) { erro(await this.sb.from('perfis').update(campos).eq('id', id)); }
     aoMudar(cb) {
       this.sb.channel('mudancas-congregacoes')
@@ -166,6 +179,28 @@ window.Dados = (() => {
     }
     async historico() { return []; }
     async perfis() { return []; }
+    async relatorios(ano) { return structuredClone((this.dados.relatorios || []).filter((r) => r.ano === ano)); }
+    async ultimaConferencia(ano) {
+      const cs = (this.dados.conferencias || []).filter((c) => c.ano === ano);
+      return cs.length ? structuredClone(cs[cs.length - 1]) : null;
+    }
+    async gravarRelatorios(linhas) {
+      this.dados.relatorios = this.dados.relatorios || [];
+      for (const l of linhas) {
+        const i = this.dados.relatorios.findIndex((r) => r.area === l.area && r.ano === l.ano && r.mes === l.mes);
+        const novo = { ...l, conferido_em: new Date().toISOString() };
+        if (i >= 0) this.dados.relatorios[i] = novo; else this.dados.relatorios.push(novo);
+      }
+      this.gravar();
+    }
+    async removerRelatorio(area, ano, mes) {
+      this.dados.relatorios = (this.dados.relatorios || []).filter((r) => !(r.area === area && r.ano === ano && r.mes === mes));
+      this.gravar();
+    }
+    async registrarConferencia(c) {
+      (this.dados.conferencias = this.dados.conferencias || []).push({ ...c, importado_em: new Date().toISOString() });
+      this.gravar();
+    }
     async atualizarPerfil() {}
     aoMudar() {}
     apagarTudo() { try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } }
