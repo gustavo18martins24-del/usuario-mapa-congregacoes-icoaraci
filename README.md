@@ -30,6 +30,12 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
 | Editor   | Além de ver, posicionar e editar as congregações **da sua área** |
 | Admin    | Tudo, mais importar planilha, excluir e aprovar usuários |
 
+## Ficha da congregação e impressão
+- **Ficha** (clique no ícone): Setor, Área e Sede/Congregação; supervisor com foto (o admin troca clicando na foto); abas **Ficha** (bairro, endereço, situação do Relatório Espiritual da área, população da área de influência), **Membros** (membros e congregados do Selfmaster) e **Análise** (membros por mil habitantes do bairro e da área de influência, IBGE 2022).
+- Membros e congregados entram pela mesma importação da conferência (JSON), no campo opcional `"membros": [{"congregacao": "Nome", "area": "Área 9", "membros": 45, "congregados": 12, "mes": 10}]`.
+- **Imprimir** (botão no mapa): modelos *Técnico* (título, legenda, escala numérica e gráfica, norte, SIRGAS 2000, fontes, data) e *Apresentação – Icoaraci*; todo o distrito, um setor ou uma área; escala digitável (ex.: 1:10.000), A4/A3, retrato/paisagem; "Salvar como PDF" no navegador, em tamanho real (100%).
+- Banco: rode `supabase/atualizacao_ficha.sql` (colunas de membros/congregados, foto do supervisor e Manancial no Setor 5).
+
 ## Relatório Espiritual (admin)
 - Visão por mês: as áreas aparecem em colunas (Atrasadas, Conferir lançamento, No prazo e Entregues), com a linha do tempo do ano e o selo "deve X" (amarelo 1–2, laranja 3–5, vermelho 6+).
 - Prazo de entrega: dia 5 do mês seguinte. O site decide sozinho "no prazo" ou "atrasado" pela data de hoje. "Lançamento incompleto" **não** conta como atraso.

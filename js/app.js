@@ -39,7 +39,9 @@
   const ponto = (c) => turf.point([c.lng, c.lat], { id: c.id });
   const distM = (a, b) => turf.distance(ponto(a), ponto(b), { units: 'kilometers' }) * 1000;
   const areaDe = (nome) => areas.find((a) => a.nome === nome);
-  const setorDe = (c) => areaDe(c.area)?.setor ?? null;
+  // Manancial de Bênção não pertence a nenhuma área, mas é do Setor 5.
+  const setorDaArea = (nome) => areaDe(nome)?.setor ?? (nome === 'Manancial de Bênção' ? 5 : null);
+  const setorDe = (c) => setorDaArea(c.area);
   const sedeDa = (area) => congregacoes.find((c) => c.area === area && c.sede_area);
   const ehEspecial = (c) => ESPECIAIS.includes(c.area);
   const ordemArea = (nome) => areaDe(nome)?.ordem ?? 999;
@@ -209,6 +211,28 @@
   });
   new Escala().addTo(mapa);
 
+  // Botão "Imprimir": envia as congregações posicionadas para a tela de impressão (imprimir.html).
+  const BotaoImprimir = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      const b = L.DomUtil.create('button', 'botao-imprimir');
+      b.type = 'button'; b.title = 'Imprimir ou salvar o mapa em PDF'; b.innerHTML = '🖨<span> Imprimir</span>';
+      L.DomEvent.disableClickPropagation(b);
+      b.addEventListener('click', () => {
+        const c = mapa.getCenter();
+        const dados = {
+          centro: [c.lng, c.lat], total: congregacoes.length,
+          areas: areas.map((a) => a.nome),
+          congregacoes: posicionadas().map((x) => ({ nome: x.nome, area: x.area, setor: setorDe(x), sede: ehSedeVisual(x), num: x.sede_area ? numeroArea(x.area) : '', lat: x.lat, lng: x.lng })),
+        };
+        try { localStorage.setItem('impressao-mapa', JSON.stringify(dados)); } catch { avisar('Não foi possível preparar a impressão neste navegador.', 'erro'); return; }
+        window.open('imprimir.html', '_blank');
+      });
+      return b;
+    },
+  });
+  new BotaoImprimir().addTo(mapa);
+
   mapa.createPane('temas').style.zIndex = 350;   // mapas temáticos ficam abaixo dos limites e marcadores
   const camadas = {
     bairros: L.layerGroup().addTo(mapa),
@@ -235,7 +259,8 @@
     bairros = await (await fetch('data/ibge_bairros.geojson')).json();
     try { uniaoBairros = turf.union(bairros); } catch { uniaoBairros = null; }
     const corDistrito = { DAICO: PALETA.ardosia, DABEN: PALETA.ardosia };
-    L.geoJSON(bairros, {
+    const SEM_DEMARCACAO = new Set(['Pratinha', 'Parque Verde', 'Tenoné']);   // atendidos também por Assembleia coirmã
+    L.geoJSON({ ...bairros, features: bairros.features.filter((f) => !SEM_DEMARCACAO.has(f.properties.nome)) }, {
       style: (f) => ({ color: corDistrito[f.properties.distrito_adm] || PALETA.ardosia, weight: 1.6, dashArray: '5 4', fillColor: PALETA.creme, fillOpacity: 0.2 }),
       onEachFeature: (f, l) => {
         const p = f.properties;
@@ -292,7 +317,7 @@
       const m = L.marker([c.lat, c.lng], {
         icon: icone, draggable: arrastar && podeEditar(c), title: `${c.nome} – ${c.area}`,
         zIndexOffset: tipo === 'comum' ? 0 : 1000, opacity: 1,
-      }).bindPopup(() => popupCongregacao(c), { minWidth: 230 });
+      }).bindPopup(() => popupCongregacao(c), { minWidth: 280, maxWidth: 300, className: 'popup-ficha', autoPanPaddingTopLeft: [20, 30], autoPanPaddingBottomRight: [20, 20] });
       m.on('dragend', async () => {
         const ll = m.getLatLng();
         await salvarCongregacao({ ...c, lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }, { recalcularBairro: true });
@@ -300,29 +325,92 @@
       m.addTo(camadas.marcadores); marcadores.set(c.id, m);
     });
   }
+  // Foto do supervisor: reduzida no próprio navegador (até 240 px, JPEG) e guardada na tabela de áreas.
+  function escolherFoto(area, popup) {
+    const inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return;
+      try {
+        const img = await createImageBitmap(f), lado = 240, k = Math.min(1, lado / Math.max(img.width, img.height));
+        const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        const dado = cv.toDataURL('image/jpeg', 0.82);
+        await Dados.atualizarArea(area, { foto: dado });
+        const a = areaDe(area); if (a) a.foto = dado;
+        avisar('Foto atualizada.'); const src = popup._source; src.closePopup(); src.openPopup();
+      } catch (err) { avisar(err.message || 'Não foi possível usar essa imagem.', 'erro'); }
+    });
+    inp.click();
+  }
+  // ----- Ficha da congregação (compacta, com abas) -----
+  const iniciais = (n) => String(n || '?').replace(/^(Pr|Ev|Pb|Dirig)\.?\s+(Local\s+)?/i, '').split(/\s+/).filter((w) => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   function popupCongregacao(c) {
-    const a = areaDe(c.area), sede = sedeDa(c.area);
-    const outras = posicionadas().filter((o) => o.id !== c.id).map((o) => ({ o, d: distM(c, o) })).sort((x, y) => x.d - y.d);
-    const viz = outras.slice(0, 3).map(({ o, d }) => `<li>${esc(o.nome)} <span class="dica">(${esc(o.area)})</span> – <b>${km(d)}</b></li>`).join('');
-    const ateSede = sede && sede.id !== c.id && temPos(sede) ? `<p>Até a sede (${esc(sede.nome)}): <b>${km(distM(c, sede))}</b></p>` : '';
+    const a = areaDe(c.area), sede = sedeDa(c.area), setor = setorDe(c), cor = COR_SETOR[setor] || PALETA.teal;
+    const b = bairros?.features.find((f) => f.properties.nome === (c.bairro || bairroDe(c)))?.properties;
+    const sup = a?.responsavel || (c.area === 'Manancial de Bênção' ? c.dirigente : '') || 'Supervisor da área';
+    const foto = a?.foto ? `<img src="${esc(a.foto)}" alt="Foto de ${esc(sup)}">` : `<span>${esc(iniciais(sup))}</span>`;
+    const podeFoto = ehAdmin() && a;
+    // Situação do Relatório Espiritual da área (só admin, quando a conferência do ano já foi carregada)
+    let relHtml = '';
+    if (ehAdmin() && typeof rel !== 'undefined' && rel.carregadoAno === new Date().getFullYear() && temConferencia()) {
+      const devidos = mesesDevidos(c.area), ult = mesPadrao(rel.ano), st = statusRel(c.area, ult);
+      const txt = { ok: '✓ entregue', atr: '✕ atrasado', prazo: '⏳ no prazo', inc: '! lançamento incompleto', fut: '·' }[st];
+      relHtml = `<p><span class="fx-ic">📋</span>Relatório de ${MESES[ult - 1]}: <b>${txt}</b>${devidos.length && c.area !== 'Manancial de Bênção' ? ` · <span class="fx-alerta">deve ${devidos.length} ${devidos.length === 1 ? 'mês' : 'meses'}</span>` : ''}</p>`;
+    }
+    const daArea = congregacoes.filter((x) => x.area === c.area).length;
     const infl = ibge ? acesso().filter((x) => x.prox?.c.id === c.id) : [];
-    const popInfl = infl.length ? `<p>População na área de influência: <b>${num(infl.reduce((s, x) => s + x.pop, 0))}</b> hab. <span class="dica">(${infl.length} setores censitários, IBGE 2022)</span></p>` : '';
-    return `<div class="popup"><h3>${esc(c.nome)}${c.sede_area ? ' <span class="etiqueta sede">Sede</span>' : ''}</h3>
-      <p><b>${esc(c.area)}</b>${a?.setor ? ` · Setor ${seloSetor(a.setor)}` : ' · sem setor'}</p>
-      ${a?.responsavel ? `<p>Responsável da área: ${esc(a.responsavel)}</p>` : ''}
-      <p>Bairro: <b>${esc(c.bairro || bairroDe(c))}</b>${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
-      ${c.dirigente ? `<p>Dirigente: ${esc(c.dirigente)}</p>` : ''}
-      ${c.endereco ? `<p>Endereço: ${esc(c.endereco)}</p>` : ''}
-      ${ateSede}
-      ${popInfl}
-      ${viz ? `<p style="margin-top:6px">Mais próximas (linha reta):</p><ol>${viz}</ol>` : ''}
-      <p class="linha" style="margin-top:6px">
-        <a href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Como chegar ↗</a>
-        ${podeEditar(c) ? `<a href="#" data-editar="${esc(c.id)}">Editar</a>` : ''}
-      </p></div>`;
+    const popInfl = infl.reduce((s, x) => s + x.pop, 0);
+    const mem = c.membros, cgd = c.congregados, temNum = Number.isFinite(mem);
+    const por1000 = (v, pop) => (pop ? (1000 * v) / pop : null);
+    const congsBairro = b ? congregacoes.filter((x) => (x.bairro || bairroDe(x)) === b.nome) : [];
+    const memBairro = congsBairro.reduce((s, x) => s + (x.membros || 0), 0), cgdBairro = congsBairro.reduce((s, x) => s + (x.congregados || 0), 0);
+    const barra = (v, max, corB) => `<span class="fx-barra"><i style="width:${Math.min(100, (100 * v) / max)}%;background:${corB}"></i></span>`;
+    return `<div class="ficha" style="--cor-setor:${cor}">
+      <header class="fx-topo">
+        <div class="fx-titulo"><h3>${esc(c.nome)}</h3>
+          <div class="fx-chips">${setor ? `<span class="fx-chip">Setor ${setor}</span>` : ''}<span class="fx-chip">${esc(c.area)}</span><span class="fx-chip ${c.sede_area ? 'sede' : 'cong'}">${c.sede_area ? 'Sede' : 'Congregação'}</span></div></div>
+      </header>
+      <div class="fx-sup"><span class="fx-foto${podeFoto ? ' editavel' : ''}" ${podeFoto ? `data-foto-area="${esc(c.area)}" title="Trocar foto" role="button" tabindex="0"` : ''}>${foto}</span><div><small>${c.area === 'Manancial de Bênção' ? 'Dirigente' : 'Supervisor da área'}</small><b>${esc(sup)}</b></div></div>
+      <nav class="fx-abas" role="tablist">
+        <button data-fx="info" class="on">Ficha</button><button data-fx="membros">Membros</button><button data-fx="analise">Análise</button>
+      </nav>
+      <section class="fx-painel" data-fx-painel="info">
+        <p><span class="fx-ic">📍</span>${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
+        ${c.endereco ? `<p><span class="fx-ic">🏠</span>${esc(c.endereco)}</p>` : ''}
+        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p><span class="fx-ic">👤</span>Dirigente: ${esc(c.dirigente)}</p>` : ''}
+        ${sede && sede.id !== c.id && temPos(sede) ? `<p><span class="fx-ic">⭐</span>Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
+        ${relHtml}
+        ${popInfl ? `<p><span class="fx-ic">👥</span>Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
+        ${c.area !== 'Manancial de Bênção' ? `<p><span class="fx-ic">⛪</span>${daArea} ${daArea === 1 ? 'congregação' : 'congregações'} na ${esc(c.area)}</p>` : ''}
+      </section>
+      <section class="fx-painel" data-fx-painel="membros" hidden>
+        ${temNum ? `<div class="fx-kpis"><div><b>${num(mem)}</b><small>membros</small></div><div><b>${num(cgd)}</b><small>congregados</small></div><div><b>${num(mem + cgd)}</b><small>total</small></div></div>
+          <p class="fx-dica">Fonte: Selfmaster · último Relatório Espiritual lançado${c.membros_ref ? ` (${esc(c.membros_ref)})` : ''}</p>`
+        : '<p class="fx-dica">Ainda sem números. Eles chegam com a próxima conferência do Selfmaster.</p>'}
+      </section>
+      <section class="fx-painel" data-fx-painel="analise" hidden>
+        ${temNum && b ? `<p class="fx-sub">No bairro ${esc(b.nome)} (IBGE 2022 · ${num(b.pop)} hab.)</p>
+          <div class="fx-linha"><span>Membros desta congregação</span><b>${num(por1000(mem, b.pop), 1)}</b><small>por mil hab.</small></div>${barra(por1000(mem, b.pop), 20, cor)}
+          <div class="fx-linha"><span>Todas as nossas no bairro (${congsBairro.length})</span><b>${num(por1000(memBairro + cgdBairro, b.pop), 1)}</b><small>por mil hab.</small></div>${barra(por1000(memBairro + cgdBairro, b.pop), 20, PALETA.teal)}
+          ${popInfl ? `<div class="fx-linha"><span>Área de influência (${num(popInfl)} hab.)</span><b>${num(por1000(mem + cgd, popInfl), 1)}</b><small>por mil hab.</small></div>${barra(por1000(mem + cgd, popInfl), 40, PALETA.ardosia)}` : ''}
+          <p class="fx-dica">Renda média do responsável no bairro: ${reais(b.renda_media)} · ${num(b.pct_fcu, 0)}% em comunidades urbanas</p>`
+        : '<p class="fx-dica">A análise aparece quando houver o número de membros e congregados.</p>'}
+      </section>
+      <footer class="fx-acoes">
+        <a class="fx-btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Como chegar</a>
+        ${podeEditar(c) ? `<a class="fx-btn leve" href="#" data-editar="${esc(c.id)}">Editar</a>` : ''}
+      </footer></div>`;
   }
   mapa.on('popupopen', (e) => {
-    const link = e.popup.getElement()?.querySelector('[data-editar]');
+    const el = e.popup.getElement();
+    el?.querySelectorAll('[data-fx]').forEach((bt) => bt.addEventListener('click', () => {
+      el.querySelectorAll('[data-fx]').forEach((x) => x.classList.toggle('on', x === bt));
+      el.querySelectorAll('[data-fx-painel]').forEach((p) => { p.hidden = p.dataset.fxPainel !== bt.dataset.fx; });
+      e.popup._updateLayout(); e.popup._updatePosition(); e.popup._adjustPan();
+    }));
+    const fotoEl = el?.querySelector('[data-foto-area]');
+    if (fotoEl) fotoEl.addEventListener('click', () => escolherFoto(fotoEl.dataset.fotoArea, e.popup));
+    const link = el?.querySelector('[data-editar]');
     if (link) link.addEventListener('click', (ev) => { ev.preventDefault(); abrirFormulario(congregacoes.find((c) => c.id === link.dataset.editar)); });
   });
 
@@ -344,7 +432,7 @@
       cs.sort((x, y) => (y.sede_area - x.sede_area) || x.nome.localeCompare(y.nome, 'pt-BR'));
       const semSede = !ESPECIAIS.includes(nome) && !congregacoes.some((c) => c.area === nome && c.sede_area);
       return `<div class="grupo-area"><div class="cab-area">
-          <b>${esc(rotuloArea(nome))}</b><span>${a.setor ? `Setor ${seloSetor(a.setor)}` : 'sem setor'}</span>
+          <b>${esc(rotuloArea(nome))}</b><span>${setorDaArea(nome) ? `Setor ${seloSetor(setorDaArea(nome))}` : 'sem setor'}</span>
           ${semSede ? '<span class="etiqueta alerta" title="Defina a sede desta área">sem sede</span>' : ''}</div>
         ${a.responsavel ? `<div class="responsavel">${esc(a.responsavel)}</div>` : ''}
         <ul class="lista">${cs.map((c) => itemCongregacao(c, comBotao)).join('')}</ul></div>`;
@@ -370,7 +458,7 @@
       const semSede = !ESPECIAIS.includes(nome) && !sede;
       const fora = cs.filter((c) => !temPos(c)).length;
       return `<details class="cartao-area" data-area="${esc(nome)}" ${aberta ? 'open' : ''}>
-        <summary>${seloSetor(a.setor) || '<span class="num-setor vazio" title="Sem setor">–</span>'}
+        <summary>${seloSetor(setorDaArea(nome)) || '<span class="num-setor vazio" title="Sem setor">–</span>'}
           <span class="txt"><b>${esc(nome)}</b>
             <span class="meta">${total} cong.${sede ? ` · sede ${esc(sede.nome)}` : ''}${fora ? ` · ${fora} fora do mapa` : ''}</span></span>
           ${semSede ? '<span class="etiqueta alerta">sem sede</span>' : ''}<span class="seta" aria-hidden="true"></span></summary>
@@ -1086,7 +1174,7 @@
     const mes = rel.mes;
     const porStatus = { atr: [], inc: [], prazo: [], ok: [], fut: [] };
     const q = norm($('#rel-busca').value);
-    const casa = (a) => !q || norm(`${a.nome} setor ${a.setor || ''} ${responsavelDe(a.nome)} ` +
+    const casa = (a) => !q || norm(`${a.nome} setor ${setorDaArea(a.nome) || ''} ${responsavelDe(a.nome)} ` +
       congregacoes.filter((c) => c.area === a.nome).map((c) => c.nome).join(' ')).includes(q);
     const visiveis = areas.filter(casa);
     if (!visiveis.length) { $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">Nenhuma área encontrada para “${esc($('#rel-busca').value)}”.</p>`; return; }
@@ -1115,7 +1203,7 @@
     if (k !== 'ok') acoes.push('<button data-rel="entregue" class="rel-btn leve" title="Marcar à mão como entregue">✓ Entregue</button>');
     else acoes.push('<button data-rel="desmarcar" class="rel-link" title="Desfazer: volta a não lançado">desmarcar</button>');
     return `<article class="rel-card ${mana ? 'mana' : ''}" data-area="${esc(a.nome)}">
-      <div class="l1"><b>${esc(a.nome)}</b>${a.setor ? `<small>Setor ${a.setor}</small>` : mana ? '<small>sem cobrança</small>' : ''}
+      <div class="l1"><b>${esc(a.nome)}</b>${setorDaArea(a.nome) ? `<small>Setor ${setorDaArea(a.nome)}${mana ? ' · sem cobrança' : ''}</small>` : ''}
         ${devidos.length ? `<span class="rel-deve ${cls}" title="Meses atrasados: ${devidos.map((m) => MESES[m - 1]).join(', ')}">deve ${devidos.length}</span>` : ''}</div>
       <div class="rel-tl">${ticks}</div>
       ${congregacaoBuscada(a)}
@@ -1204,7 +1292,9 @@
     const unicos = [...new Map(validos.map((v) => [`${v.area}|${v.mes}`, v])).values()];
     return { ano, registros: unicos, ignorados, gerado_em: j.gerado_em || null, origem: j.origem || 'selfmaster',
       meses: Array.isArray(j.meses_conferidos) ? j.meses_conferidos.map(Number).filter((m) => m >= 1 && m <= 12) : [...new Set(unicos.map((v) => v.mes))],
-      nao_reconhecidas: Array.isArray(j.nao_reconhecidas) ? j.nao_reconhecidas.map(String) : [] };
+      nao_reconhecidas: Array.isArray(j.nao_reconhecidas) ? j.nao_reconhecidas.map(String) : [],
+      // Opcional: membros e congregados por congregação (colunas do Selfmaster), do mês mais recente lançado
+      membros: Array.isArray(j.membros) ? j.membros.filter((m) => m && m.congregacao && Number.isFinite(+m.membros)) : [] };
   }
   $('#rel-btn-importar').addEventListener('click', () => { $('#imp-resultado').innerHTML = ''; $('#dlg-importar').showModal(); });
   $('#imp-fechar').addEventListener('click', () => $('#dlg-importar').close());
@@ -1217,6 +1307,15 @@
       btn.disabled = true; out.innerHTML = '<p class="dica">Gravando…</p>';
       await Dados.gravarRelatorios(c.registros);
       await Dados.registrarConferencia({ ano: c.ano, gerado_em: c.gerado_em, origem: c.origem, meses: c.meses, registros: c.registros.length, nao_reconhecidas: c.nao_reconhecidas });
+      let memAtualizadas = 0; const memSemPar = [];
+      for (const m of c.membros) {
+        const alvo = congregacoes.find((x) => norm(x.nome) === norm(m.congregacao) && (!m.area || x.area === m.area));
+        if (!alvo) { memSemPar.push(m.congregacao); continue; }
+        const ref = Number(m.mes) >= 1 && Number(m.mes) <= 12 ? `${MES_ABREV[m.mes - 1]}/${c.ano}` : null;
+        const salva = await Dados.salvar({ ...alvo, membros: Math.round(+m.membros), congregados: Number.isFinite(+m.congregados) ? Math.round(+m.congregados) : null, membros_ref: ref });
+        const i = congregacoes.findIndex((x) => x.id === salva.id); if (i >= 0) congregacoes[i] = salva;
+        memAtualizadas++;
+      }
       rel.ano = c.ano; rel.mes = mesPadrao(c.ano);
       await carregarRelatorio(c.ano, true);
       $('#rel-ano').value = String(c.ano);
@@ -1225,6 +1324,7 @@
       out.innerHTML = `<p class="msg ok"><b>${c.registros.length}</b> registro(s) gravado(s) em ${c.ano} · meses ${c.meses.map((m) => MES_ABREV[m - 1]).join(', ')}.</p>
         <ul class="relatorio"><li>✓ ${cont('entregue')} entregue(s)</li><li>! ${cont('lancamento_incompleto')} lançamento(s) incompleto(s)</li><li>✕ ${cont('nao_lancado')} não lançado(s)</li>
         ${c.ignorados.length ? `<li>⚠️ ${c.ignorados.length} ignorado(s): ${c.ignorados.slice(0, 6).map(esc).join('; ')}${c.ignorados.length > 6 ? '…' : ''}</li>` : ''}
+        ${c.membros.length ? `<li>👥 Membros e congregados atualizados em ${memAtualizadas} congregação(ões)${memSemPar.length ? ` · sem correspondência: ${memSemPar.slice(0, 6).map(esc).join(', ')}` : ''}</li>` : ''}
         ${c.nao_reconhecidas.length ? `<li>⚠️ Nomes do Selfmaster não reconhecidos (congregação nova, renomeada ou erro de digitação): <b>${c.nao_reconhecidas.map(esc).join(', ')}</b></li>` : ''}</ul>`;
     } catch (err) { out.innerHTML = `<p class="msg erro">${esc(err.message)}</p>`; }
     btn.disabled = false;
@@ -1331,6 +1431,7 @@
     carregarIBGE().catch(() => {});
     await recarregar();
     desenharUsuarios();
+    if (ehAdmin()) carregarRelatorio(new Date().getFullYear()).catch(() => {});   // para a ficha mostrar a situação do relatório
     await navegar();
     // Tempo real: alterações de outras pessoas aparecem sem recarregar.
     Dados.aoMudar(({ eventType, new: nova, old }) => {

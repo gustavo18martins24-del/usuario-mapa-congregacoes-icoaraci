@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imprimir mapa – Distrito Icoaraci</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+:root { --creme:#F2E9D8; --teal:#2F6F6D; --carvao:#1F2124; --ardosia:#59718A; --mostarda:#D4A72C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #4a4c50; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--carvao); }
+/* ---- painel de opções (não sai na impressão) ---- */
+.opcoes { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; padding: 10px 16px; background: var(--carvao); color: var(--creme); }
+.opcoes label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #b9b2a6; }
+.opcoes select, .opcoes input { font: 14px system-ui; padding: 6px 8px; border-radius: 6px; border: 1px solid #3a3c41; background: #2a2c30; color: var(--creme); }
+.opcoes input.esc { width: 120px; } .opcoes input.tit { width: 280px; }
+.opcoes button { font: 600 14px system-ui; padding: 8px 14px; border-radius: 8px; border: 1px solid #3a3c41; background: #2a2c30; color: var(--creme); cursor: pointer; }
+.opcoes button.pri { background: var(--teal); border-color: var(--teal); color: #fff; }
+.opcoes button:disabled { opacity: .5; cursor: wait; }
+.opcoes .dica { font-size: 12px; color: #b9b2a6; flex-basis: 100%; margin: 0; }
+.palco { padding: 20px; overflow: auto; }
+/* ---- folha ---- */
+.folha { background: #fff; position: relative; overflow: hidden; margin: 0 auto; box-shadow: 0 6px 30px rgba(0,0,0,.4); }
+.mapa { position: absolute; }
+.maplibregl-ctrl-attrib { display: none !important; }
+/* técnico */
+.tec header { position: absolute; left: 10mm; top: 7mm; right: 10mm; display: flex; align-items: baseline; gap: 5mm; }
+.tec h1 { margin: 0; font-size: 18pt; } .tec header span { color: var(--ardosia); font-size: 10pt; }
+.tec .mapa { border: .4mm solid var(--carvao); }
+.tec aside { position: absolute; font-size: 8.5pt; display: flex; gap: 4mm; }
+.tec aside h2 { font-size: 8.5pt; margin: 0 0 1.5mm; text-transform: uppercase; letter-spacing: .06em; color: var(--ardosia); }
+.leg div { display: flex; align-items: center; gap: 2mm; margin: 1mm 0; }
+.leg i { width: 3.6mm; height: 3.6mm; border-radius: 50%; display: inline-block; border: .3mm solid #fff; box-shadow: 0 0 0 .2mm #0006; flex: none; }
+.leg i.sede { width: 4.6mm; height: 4.6mm; border: .6mm solid var(--carvao); box-shadow: none; }
+.leg i.linha { width: 7mm; height: 1.6mm; border-radius: 0; border: 0; box-shadow: none; }
+.num-esc { font-size: 11pt; font-weight: 700; display: block; margin-bottom: 1.5mm; }
+.barra { display: flex; height: 2.2mm; border: .3mm solid var(--carvao); } .barra i { flex: 1; } .barra i:nth-child(odd) { background: var(--carvao); }
+.marcas { display: flex; justify-content: space-between; font-size: 7pt; margin-top: .6mm; }
+.norte { position: absolute; width: 11mm; z-index: 2; }
+.fonte { font-size: 6.8pt; color: #555; line-height: 1.35; }
+/* apresentação */
+.arte { background: var(--creme); } .arte .mapa { border: .5mm solid var(--carvao); }
+.arte .cartela { position: absolute; z-index: 3; background: rgba(242,233,216,.94); padding: 5mm 7mm; border: .4mm solid var(--carvao); }
+.arte .cartela h1 { margin: 0; font: 800 30pt/0.95 Georgia, "Times New Roman", serif; letter-spacing: .18em; }
+.arte .cartela .lin { height: .4mm; background: var(--mostarda); margin: 3mm 0 2mm; width: 36mm; }
+.arte .cartela p { margin: 0; font: italic 10pt Georgia, serif; color: var(--teal); }
+.arte .rosa { position: absolute; width: 22mm; z-index: 3; }
+.arte .rodape { position: absolute; z-index: 3; font: 6.8pt system-ui; background: rgba(242,233,216,.9); padding: 1.5mm 3mm; }
+.arte .esc-arte { position: absolute; z-index: 3; background: rgba(242,233,216,.9); padding: 2mm 3mm; font: 8pt Georgia, serif; }
+@media print {
+  body { background: none; } .opcoes { display: none; } .palco { padding: 0; } .folha { box-shadow: none; margin: 0; }
+}
+</style>
+<style id="pagina"></style>
+</head><body>
+<div class="opcoes">
+  <label>Modelo <select id="o-modelo"><option value="tecnico">Técnico (legenda, escala, fontes)</option><option value="arte">Apresentação – Icoaraci</option></select></label>
+  <label>O que mostrar <select id="o-sel"></select></label>
+  <label>Escala <input id="o-esc" class="esc" value="1:30.000" inputmode="numeric" aria-label="Escala, ex.: 1:10.000"></label>
+  <label>Papel <select id="o-papel"><option>A4</option><option>A3</option></select></label>
+  <label>Orientação <select id="o-ori"><option value="paisagem">Paisagem (deitado)</option><option value="retrato">Retrato (em pé)</option></select></label>
+  <label>Título <input id="o-tit" class="tit"></label>
+  <button id="o-ajustar">Ajustar à seleção</button>
+  <button id="o-imprimir" class="pri" disabled>Carregando…</button>
+  <p class="dica">Na janela de impressão, escolha <b>Salvar como PDF</b> ou a impressora, o mesmo papel e a orientação daqui, e <b>tamanho real (100%)</b> — sem “ajustar à página” — para a escala sair exata.</p>
+</div>
+<div class="palco"><div class="folha" id="folha"></div></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script>window.L = window.L || { maplibreGL: () => null };</script>
+<script src="js/mapa-base.js"></script>
+<script>
+'use strict';
+const COR = { 1: '#5B3A62', 2: '#8FA68F', 3: '#59718A', 4: '#B8552A', 5: '#DDB02E' };
+const PAPEL = { A4: [297, 210], A3: [420, 297] };
+const SEM_DEMARCACAO = ['Pratinha', 'Parque Verde', 'Tenoné'];
+const NORTE = '<svg viewBox="0 0 40 60"><polygon points="20,2 32,44 20,36 8,44" fill="#1F2124"/><polygon points="20,2 20,36 8,44" fill="#fff" stroke="#1F2124" stroke-width="1.5"/><text x="20" y="58" text-anchor="middle" font-family="system-ui" font-weight="800" font-size="14" fill="#1F2124">N</text></svg>';
+const ROSA = '<svg viewBox="0 0 100 100"><g stroke="#1F2124" stroke-width=".8"><circle cx="50" cy="50" r="30" fill="none"/><circle cx="50" cy="50" r="27" fill="none" stroke-dasharray="1 2"/></g><g fill="#1F2124"><polygon points="50,6 56,50 50,44 44,50"/><polygon points="50,94 56,50 50,56 44,50" fill="#F2E9D8" stroke="#1F2124"/><polygon points="94,50 50,56 56,50 50,44" fill="#F2E9D8" stroke="#1F2124"/><polygon points="6,50 50,44 44,50 50,56" fill="#F2E9D8" stroke="#1F2124"/></g><polygon points="50,6 50,44 44,50" fill="#D4A72C"/><text x="50" y="5" text-anchor="middle" font-family="Georgia" font-weight="700" font-size="9" fill="#1F2124" dy="-1">N</text></svg>';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n).toLocaleString('pt-BR');
+
+// Dados enviados pelo mapa (congregações posicionadas, áreas e o enquadramento atual)
+let D = null;
+try { D = JSON.parse(localStorage.getItem('impressao-mapa') || 'null'); } catch { /* sem armazenamento */ }
+if (!D) { document.body.innerHTML = '<p style="color:#fff;padding:30px;font:16px system-ui">Abra esta tela pelo botão <b>Imprimir</b> no mapa.</p>'; throw new Error('sem dados'); }
+
+let mapa = null, estiloBase = null, bairros = null, centro = D.centro, escala = 30000;
+
+function lerEscala(t) { const n = Number(String(t).replace(/^1\s*:\s*/, '').replace(/[.\s]/g, '').replace(',', '.')); return Number.isFinite(n) && n >= 500 && n <= 500000 ? Math.round(n) : null; }
+function zoomPelaEscala(esc_, lat) { const mpp = esc_ * 0.0254 / 96; return Math.log2(78271.517 * Math.cos(lat * Math.PI / 180) / mpp); }
+function selecionadas() {
+  const v = $('#o-sel').value;
+  return D.congregacoes.filter((c) => !v || (v.startsWith('s:') ? String(c.setor) === v.slice(2) : c.area === v.slice(2)));
+}
+function barraEscala(larguraMaxMm) {
+  const metrosPorMm = escala / 1000, alvo = larguraMaxMm * metrosPorMm, p = 10 ** Math.floor(Math.log10(alvo)), f = alvo / p;
+  const total = (f >= 5 ? 5 : f >= 2 ? 2 : 1) * p, w = total / metrosPorMm;
+  const un = total >= 1000 ? 'km' : 'm', div = un === 'km' ? 1000 : 1;
+  const marcas = [0, 1, 2, 3, 4, 5].map((i) => fmt(+(total * i / 5 / div).toFixed(2)));
+  return { w, html: `<div class="barra" style="width:${w}mm"><i></i><i></i><i></i><i></i><i></i></div><div class="marcas" style="width:${w + 1}mm">${marcas.map((m) => `<span>${m}</span>`).join('')}</div><span style="font-size:7pt">${un}</span>` };
+}
+
+function montar() {
+  const [pw, ph] = $('#o-ori').value === 'paisagem' ? PAPEL[$('#o-papel').value] : PAPEL[$('#o-papel').value].slice().reverse();
+  $('#pagina').textContent = `@page { size: ${$('#o-papel').value} ${$('#o-ori').value === 'paisagem' ? 'landscape' : 'portrait'}; margin: 0; } .folha { width: ${pw}mm; height: ${ph}mm; }`;
+  const f = $('#folha'), modelo = $('#o-modelo').value, titulo = esc($('#o-tit').value), sel = selecionadas();
+  const hoje = new Date().toLocaleDateString('pt-BR'), retrato = ph > pw;
+  let caixa;
+  if (modelo === 'tecnico') {
+    const lado = retrato ? 0 : 64, baixo = retrato ? 52 : 0;
+    caixa = { x: 10, y: 22, w: pw - 20 - lado - (lado ? 6 : 0), h: ph - 22 - 10 - baixo - (baixo ? 4 : 0) };
+    const setores = [...new Set(sel.map((c) => c.setor).filter(Boolean))].sort();
+    const b = barraEscala(retrato ? 60 : 52);
+    f.className = 'folha tec';
+    f.innerHTML = `<header><h1>${titulo}</h1><span>Assembleia de Deus · Belém – PA</span></header>
+      <div class="mapa" id="m" style="left:${caixa.x}mm;top:${caixa.y}mm;width:${caixa.w}mm;height:${caixa.h}mm"></div>
+      <div class="norte" style="left:${caixa.x + caixa.w - 15}mm;top:${caixa.y + 4}mm">${NORTE}</div>
+      <aside style="${retrato ? `left:10mm;right:10mm;bottom:10mm;height:${baixo}mm;flex-direction:row;flex-wrap:wrap` : `left:${pw - 10 - lado}mm;top:${caixa.y}mm;width:${lado}mm;height:${caixa.h}mm;flex-direction:column`}">
+        <div class="leg"><h2>Legenda</h2>${setores.map((s) => `<div><i style="background:${COR[s]}"></i>Setor ${s}</div>`).join('')}
+          <div><i class="sede" style="background:#c9c3b8"></i>Sede de área</div>
+          <div><i class="linha" style="background:#f3d58c;border:.3mm solid #c99a2e"></i>Rodovia / avenida</div>
+          <div><i class="linha" style="background:none;border-top:.45mm dashed #59718A"></i>Limite de bairro (IBGE)</div></div>
+        <div><h2>Escala</h2><span class="num-esc">1 : ${fmt(escala)}</span>${b.html}</div>
+        <div><h2>Resumo</h2>${sel.length} congregações neste mapa${$('#o-sel').value ? '' : `<br>${D.total} no distrito`}</div>
+        <div class="fonte" style="${retrato ? 'flex-basis:100%' : 'margin-top:auto'}">Sistema de referência: SIRGAS 2000 · projeção Web Mercator<br>Base: © colaboradores do OpenStreetMap (ODbL) · OpenFreeMap<br>Limites de bairro e nomes de ruas: IBGE, Censo 2022<br>Elaboração: Secretaria do Distrito de Icoaraci · ${hoje}</div>
+      </aside>`;
+  } else {
+    caixa = { x: 9, y: 9, w: pw - 18, h: ph - 18 };
+    const b = barraEscala(40);
+    f.className = 'folha arte';
+    f.innerHTML = `<div class="mapa" id="m" style="left:${caixa.x}mm;top:${caixa.y}mm;width:${caixa.w}mm;height:${caixa.h}mm"></div>
+      <div class="cartela" style="left:15mm;top:15mm"><h1>${titulo.toUpperCase()}</h1><div class="lin"></div><p>Campo da Assembleia de Deus · Belém do Pará</p></div>
+      <div class="rosa" style="right:18mm;top:16mm">${ROSA}</div>
+      <div class="esc-arte" style="right:15mm;bottom:13mm">1 : ${fmt(escala)}${b.html}</div>
+      <div class="rodape" style="left:15mm;bottom:13mm">Base © OpenStreetMap / OpenFreeMap · Bairros: IBGE, Censo 2022 · SIRGAS 2000 · ${hoje}</div>`;
+  }
+  desenharMapa(modelo, sel);
+}
+
+function estiloArte(s) {
+  s = structuredClone(s);
+  s.layers = s.layers.filter((l) => !/building|poi|housenumber|aeroway|highway-shield|road_oneway/.test(l.id));
+  s.layers.forEach((l) => {
+    l.paint = l.paint || {}; l.layout = l.layout || {};
+    if (l.id === 'background') l.paint['background-color'] = '#F2E9D8';
+    if (l.id.startsWith('water') && l.type === 'fill') l.paint['fill-color'] = '#6f8fa3';
+    if (l.id.startsWith('waterway') && l.type === 'line') l.paint['line-color'] = '#6f8fa3';
+    if (/park|landcover_wood|landcover_grass|landuse_/.test(l.id) && l.type === 'fill') { l.paint['fill-color'] = '#d9dcc4'; l.paint['fill-opacity'] = 0.7; }
+    if (l.type === 'line' && /^(road|bridge|tunnel)_(minor|service_track|path)/.test(l.id)) l.paint['line-color'] = '#fbf7ef';
+    if (l.type === 'line' && /casing/.test(l.id)) l.paint['line-color'] = '#d8ccb6';
+    if (l.type === 'symbol' && !/label_city|label_town/.test(l.id)) l.layout.visibility = 'none';
+  });
+  return s;
+}
+
+function desenharMapa(modelo, sel) {
+  if (mapa) { mapa.remove(); mapa = null; }
+  $('#o-imprimir').disabled = true; $('#o-imprimir').textContent = 'Carregando mapa…';
+  const estilo = modelo === 'arte' ? estiloArte(estiloBase) : structuredClone(estiloBase);
+  mapa = new maplibregl.Map({ container: 'm', style: estilo, center: centro, zoom: zoomPelaEscala(escala, centro[1]),
+    attributionControl: false, preserveDrawingBuffer: true, interactive: true, dragRotate: false, scrollZoom: false, pixelRatio: 2 });
+  mapa.on('moveend', () => { const c = mapa.getCenter(); centro = [c.lng, c.lat]; });
+  const pontos = { type: 'FeatureCollection', features: sel.map((c) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+    properties: { n: c.nome, setor: c.setor || 0, sede: !!c.sede, num: c.num || '' } })) };
+  const demarc = { ...bairros, features: bairros.features.filter((x) => !SEM_DEMARCACAO.includes(x.properties.nome)) };
+  mapa.on('load', () => {
+    mapa.addSource('bairros', { type: 'geojson', data: demarc });
+    mapa.addSource('congs', { type: 'geojson', data: pontos });
+    const corSetor = ['match', ['get', 'setor'], 1, COR[1], 2, COR[2], 3, COR[3], 4, COR[4], 5, COR[5], '#2F6F6D'];
+    if (modelo === 'arte') {
+      const tons = ['#5B3A62', '#8FA68F', '#59718A', '#B8552A', '#DDB02E', '#2F6F6D', '#C47C8A', '#8FA68F', '#59718A'];
+      demarc.features.forEach((x, i) => { x.properties.cor = tons[i % tons.length]; });
+      mapa.getSource('bairros').setData(demarc);
+      mapa.addLayer({ id: 'b-fill', type: 'fill', source: 'bairros', paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.16 } }, 'water');
+      mapa.addLayer({ id: 'b-linha', type: 'line', source: 'bairros', paint: { 'line-color': '#1F2124', 'line-width': 1.1, 'line-opacity': .55 } });
+      mapa.addLayer({ id: 'b-nome', type: 'symbol', source: 'bairros', layout: { 'text-field': ['upcase', ['get', 'nome']], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-letter-spacing': 0.22 }, paint: { 'text-color': '#1F2124', 'text-halo-color': '#F2E9D8', 'text-halo-width': 2 } });
+      mapa.addSource('aguas', { type: 'geojson', data: { type: 'FeatureCollection', features: [
+        { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.512, -1.33] }, properties: { n: 'BAÍA DO GUAJARÁ', r: -78 } },
+        { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.428, -1.297] }, properties: { n: 'RIO MAGUARI', r: 62 } }] } });
+      mapa.addLayer({ id: 'aguas', type: 'symbol', source: 'aguas', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Italic'], 'text-size': 15, 'text-letter-spacing': 0.35, 'text-rotate': ['get', 'r'], 'text-allow-overlap': true }, paint: { 'text-color': '#f4f8f9', 'text-halo-color': '#3f6474', 'text-halo-width': 1 } });
+      mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 5.5, 3.4], 'circle-color': corSetor, 'circle-stroke-color': '#F2E9D8', 'circle-stroke-width': 1.3 } });
+    } else {
+      mapa.addLayer({ id: 'b-linha', type: 'line', source: 'bairros', paint: { 'line-color': '#59718A', 'line-width': 1.4, 'line-dasharray': [3, 2] } });
+      mapa.addLayer({ id: 'b-nome', type: 'symbol', source: 'bairros', layout: { 'text-field': ['upcase', ['get', 'nome']], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-letter-spacing': 0.12 }, paint: { 'text-color': '#59718A', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+      mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 7, 4.2], 'circle-color': corSetor, 'circle-stroke-color': ['case', ['get', 'sede'], '#1F2124', '#ffffff'], 'circle-stroke-width': ['case', ['get', 'sede'], 2, 1.2] } });
+      mapa.addLayer({ id: 'c-num', type: 'symbol', source: 'congs', filter: ['get', 'sede'], layout: { 'text-field': ['get', 'num'], 'text-font': ['Noto Sans Bold'], 'text-size': 8, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+      if (escala <= 12000) mapa.addLayer({ id: 'c-nome', type: 'symbol', source: 'congs', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 9, 'text-offset': [0, 1.2], 'text-anchor': 'top' }, paint: { 'text-color': '#1F2124', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+    }
+  });
+  mapa.once('idle', () => { $('#o-imprimir').disabled = false; $('#o-imprimir').textContent = 'Imprimir / salvar PDF'; });
+}
+
+function ajustarSelecao() {
+  const sel = selecionadas(); if (!sel.length) return;
+  const lats = sel.map((c) => c.lat), lngs = sel.map((c) => c.lng);
+  const s_ = Math.min(...lats), n_ = Math.max(...lats), w_ = Math.min(...lngs), e_ = Math.max(...lngs);
+  centro = [(w_ + e_) / 2, (s_ + n_) / 2];
+  const kx = 111320 * Math.cos(centro[1] * Math.PI / 180);
+  const dx = Math.max((e_ - w_) * kx, 300), dy = Math.max((n_ - s_) * 111320, 300);
+  const m = document.getElementById('m').getBoundingClientRect(), mmPorPx = 25.4 / 96;
+  const precisa = Math.max(dx / (m.width * mmPorPx / 1000), dy / (m.height * mmPorPx / 1000)) * 1.15;
+  const passos = [2500, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000];
+  escala = passos.find((p) => p >= precisa) || 100000;
+  $('#o-esc').value = '1:' + fmt(escala);
+  montar();
+}
+
+(async () => {
+  $('#o-tit').value = D.titulo || 'Congregações do Distrito de Icoaraci';
+  $('#o-sel').innerHTML = '<option value="">Todo o distrito</option>' + [1, 2, 3, 4, 5].map((s) => `<option value="s:${s}">Setor ${s}</option>`).join('') +
+    D.areas.map((a) => `<option value="a:${esc(a)}">${esc(a)}</option>`).join('');
+  [estiloBase, bairros] = await Promise.all([MapaBase.estilo(), fetch('data/ibge_bairros.geojson').then((r) => r.json())]);
+  montar();
+  $('#o-esc').addEventListener('change', () => { const v = lerEscala($('#o-esc').value); if (v) { escala = v; $('#o-esc').value = '1:' + fmt(v); montar(); } else $('#o-esc').value = '1:' + fmt(escala); });
+  ['#o-papel', '#o-ori', '#o-sel'].forEach((s) => $(s).addEventListener('change', () => {
+    if (s === '#o-sel') { const v = $('#o-sel').value; $('#o-tit').value = v ? (v.startsWith('s:') ? `Setor ${v.slice(2)} – Distrito de Icoaraci` : `${v.slice(2)} – Distrito de Icoaraci`) : 'Congregações do Distrito de Icoaraci'; ajustarSelecao(); }
+    else montar();
+  }));
+  $('#o-modelo').addEventListener('change', () => { if ($('#o-modelo').value === 'arte' && !$('#o-sel').value) $('#o-tit').value = 'Icoaraci'; montar(); });
+  $('#o-tit').addEventListener('change', montar);
+  $('#o-ajustar').addEventListener('click', ajustarSelecao);
+  $('#o-imprimir').addEventListener('click', () => window.print());
+})();
+</script></body></html>

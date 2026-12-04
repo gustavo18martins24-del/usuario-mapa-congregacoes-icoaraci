@@ -357,12 +357,12 @@
   },
   {
    "nome": "Manancial de Bênção",
-   "setor": null,
+   "setor": 5,
    "congregacoes": [
     "Manancial de Bênção"
    ],
    "sede": "Manancial de Bênção",
-   "observacao": "Não pertence a nenhum setor (a divisão em setores não é geográfica); fica na região do setor 5."
+   "observacao": "Não pertence a nenhuma área; é do Setor 5."
   }
  ],
  "regra_sede": "A sede de cada área é a primeira congregação da lista do Demonstrativo."

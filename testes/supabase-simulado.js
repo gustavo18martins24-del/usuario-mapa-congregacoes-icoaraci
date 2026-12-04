@@ -20,7 +20,10 @@
       if (st.op === 'select') { const r = linhas.filter((x) => (x.id === p.id || p.papel === 'admin') && filtra(x)); return ok(st.maybe ? r[0] ?? null : r); }
       if (st.op === 'update') { linhas.filter(filtra).forEach((x) => { if (p.papel === 'admin') Object.assign(x, st.dados); else if (x.id === p.id) x.nome = st.dados.nome ?? x.nome; }); gravar(s); return ok(null); }
     }
-    if (tabela === 'areas') return ok(ver(p) ? linhas.slice().sort((a, b) => a.ordem - b.ordem) : []);
+    if (tabela === 'areas') {
+      if (st.op === 'update') { if (p.papel !== 'admin') return falha('new row violates row-level security policy'); linhas.filter(filtra).forEach((x) => Object.assign(x, st.dados)); gravar(s); return ok(null); }
+      return ok(ver(p) ? linhas.slice().sort((a, b) => a.ordem - b.ordem) : []);
+    }
     if (tabela === 'historico') return ok([]);
     if (tabela === 'relatorios_espirituais' || tabela === 'conferencias_relatorio') {
       if (p.papel !== 'admin') return st.op === 'select' ? ok([]) : falha('new row violates row-level security policy');

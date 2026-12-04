@@ -219,3 +219,9 @@ $$;
 -- ---------- Primeiro administrador ----------
 -- Depois de criar sua conta pelo site, rode (trocando o e-mail):
 --   update public.perfis set papel = 'admin' where email = 'seu-email@exemplo.com';
+
+-- ---------- Ficha da congregação (também em atualizacao_ficha.sql) ----------
+alter table public.congregacoes add column if not exists membros     integer check (membros is null or membros >= 0);
+alter table public.congregacoes add column if not exists congregados integer check (congregados is null or congregados >= 0);
+alter table public.congregacoes add column if not exists membros_ref text;
+alter table public.areas add column if not exists foto text check (foto is null or length(foto) < 200000);

@@ -11,7 +11,7 @@
  */
 window.Dados = (() => {
   'use strict';
-  const CAMPOS = ['nome', 'area', 'sede_area', 'bairro', 'localidade', 'dirigente', 'endereco', 'observacoes', 'lat', 'lng'];
+  const CAMPOS = ['nome', 'area', 'sede_area', 'bairro', 'localidade', 'dirigente', 'endereco', 'observacoes', 'lat', 'lng', 'membros', 'congregados', 'membros_ref'];
   const so = (c) => Object.fromEntries(CAMPOS.filter((k) => k in c).map((k) => [k, c[k] === '' ? null : c[k]]));
   const temPosicao = (c) => c && c.lat != null && c.lng != null;
   // Importação "só preenche o que falta": congregação que já está no mapa mantém a posição (e o bairro);
@@ -106,6 +106,7 @@ window.Dados = (() => {
       return erro(await this.sb.from('historico').select('*').eq('congregacao_id', id).order('em', { ascending: false }).limit(30));
     }
     async perfis() { return erro(await this.sb.from('perfis').select('*').order('criado_em')); }
+    async atualizarArea(nome, campos) { erro(await this.sb.from('areas').update(campos).eq('nome', nome)); }
     // ----- Relatório Espiritual (somente admin) -----
     async relatorios(ano) { return erro(await this.sb.from('relatorios_espirituais').select('*').eq('ano', ano)); }
     async ultimaConferencia(ano) {
@@ -179,6 +180,7 @@ window.Dados = (() => {
     }
     async historico() { return []; }
     async perfis() { return []; }
+    async atualizarArea(nome, campos) { const a = this.dados.areas.find((x) => x.nome === nome); if (a) Object.assign(a, campos); this.gravar(); }
     async relatorios(ano) { return structuredClone((this.dados.relatorios || []).filter((r) => r.ano === ano)); }
     async ultimaConferencia(ano) {
       const cs = (this.dados.conferencias || []).filter((c) => c.ano === ano);

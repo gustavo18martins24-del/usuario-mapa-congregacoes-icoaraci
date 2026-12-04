@@ -34,7 +34,7 @@ insert into public.areas (nome, setor, ordem) values ('Área 30', 5, 30) on conf
 insert into public.areas (nome, setor, ordem) values ('Área 31', 4, 31) on conflict (nome) do update set setor = excluded.setor, ordem = excluded.ordem;
 insert into public.areas (nome, setor, ordem) values ('Área 32', 2, 32) on conflict (nome) do update set setor = excluded.setor, ordem = excluded.ordem;
 insert into public.areas (nome, setor, ordem) values ('Área 33', 5, 33) on conflict (nome) do update set setor = excluded.setor, ordem = excluded.ordem;
-insert into public.areas (nome, setor, ordem) values ('Manancial de Bênção', null, 34) on conflict (nome) do update set setor = excluded.setor, ordem = excluded.ordem;
+insert into public.areas (nome, setor, ordem) values ('Manancial de Bênção', 5, 34) on conflict (nome) do update set setor = excluded.setor, ordem = excluded.ordem;
 insert into public.congregacoes (nome, area) select 'Templo Central', 'Templo Central' where not exists (select 1 from public.congregacoes where lower(nome) = lower('Templo Central') and area = 'Templo Central');
 insert into public.congregacoes (nome, area) select 'Vale de Josafá', 'Área 1' where not exists (select 1 from public.congregacoes where lower(nome) = lower('Vale de Josafá') and area = 'Área 1');
 insert into public.congregacoes (nome, area) select 'Vale de Jaboque', 'Área 1' where not exists (select 1 from public.congregacoes where lower(nome) = lower('Vale de Jaboque') and area = 'Área 1');

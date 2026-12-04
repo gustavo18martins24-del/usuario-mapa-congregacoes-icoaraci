@@ -40,6 +40,10 @@ window.MapaBase = (() => {
       }
     });
     // Dentro da área de estudo, os nomes de rua do OSM dão lugar aos nomes oficiais do IBGE.
+    // Nomes de bairro do OSM (itálico) somem dentro da área: lá vale o rótulo do limite oficial do IBGE (evita nome duplicado).
+    s.layers.filter((l) => l.id === 'label_other' || l.id === 'label_village').forEach((l) => {
+      l.filter = ['all', l.filter || true, ['!', ['within', area]]];
+    });
     s.layers.filter((l) => l.id.startsWith('highway-name')).forEach((l) => {
       l.filter = ['all', l.filter || true, ['!', ['within', area]]];
     });
