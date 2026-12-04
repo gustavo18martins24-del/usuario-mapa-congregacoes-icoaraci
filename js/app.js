@@ -155,7 +155,59 @@
       if (mapa.hasLayer(ruas)) { vetorial.addTo(mapa); mapa.removeLayer(ruas); }
     } catch (err) { console.warn('Mapa vetorial indisponível; usando o OpenStreetMap.', err); }
   })();
-  L.control.scale({ imperial: false, position: 'bottomright' }).addTo(mapa);
+  // Escala editável: mostra a distância da barra; clicando, dá para digitar uma distância (ex.: "750 m", "2,5 km")
+  // e o mapa ajusta o zoom para que a barra represente exatamente esse valor.
+  const Escala = L.Control.extend({
+    options: { position: 'bottomright', largura: 120 },
+    onAdd(m) {
+      const d = L.DomUtil.create('div', 'escala-editavel');
+      d.innerHTML = '<button type="button" class="esc-rotulo" title="Clique para digitar uma distância"></button><div class="esc-barra"></div>' +
+        '<form class="esc-form" hidden><input type="text" inputmode="decimal" placeholder="ex.: 500 m ou 2 km" aria-label="Distância da escala"><button type="submit">OK</button></form>';
+      L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+      this._d = d; this._m = m; this._fixa = null;
+      d.querySelector('.esc-rotulo').addEventListener('click', () => this._editar(true));
+      d.querySelector('.esc-form').addEventListener('submit', (e) => { e.preventDefault(); this._aplicar(); });
+      d.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Escape') this._editar(false); });
+      d.querySelector('input').addEventListener('blur', () => setTimeout(() => this._editar(false), 150));
+      m.on('zoomend moveend', () => this._atualizar()); this._atualizar();
+      return d;
+    },
+    _mpp() {   // metros por pixel no centro do mapa
+      const m = this._m, y = m.getSize().y / 2;
+      return m.distance(m.containerPointToLatLng([0, y]), m.containerPointToLatLng([100, y])) / 100;
+    },
+    _texto: (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} km` : `${Math.round(v)} m`),
+    _atualizar() {
+      const mpp = this._mpp(), max = this.options.largura;
+      let v, w;
+      if (this._fixa && Math.abs(this._fixa / mpp - max) < 3) { v = this._fixa; w = max; }   // distância digitada ainda vale
+      else {
+        this._fixa = null;
+        const bruto = mpp * max, p = 10 ** Math.floor(Math.log10(bruto)), f = bruto / p;
+        v = (f >= 5 ? 5 : f >= 3 ? 3 : f >= 2 ? 2 : 1) * p; w = v / mpp;
+      }
+      this._d.querySelector('.esc-barra').style.width = `${Math.round(w)}px`;
+      this._d.querySelector('.esc-rotulo').textContent = this._texto(v);
+    },
+    _editar(sim) {
+      const f = this._d.querySelector('.esc-form');
+      f.hidden = !sim; this._d.querySelector('.esc-rotulo').hidden = sim;
+      if (sim) { const i = f.querySelector('input'); i.value = ''; i.focus(); }
+    },
+    _aplicar() {
+      const t = this._d.querySelector('input').value.trim().toLowerCase().replace(',', '.');
+      const mt = t.match(/^([\d.]+)\s*(km|quil[oô]metros?|m|metros?)?$/);
+      if (!mt || !(+mt[1] > 0)) { this._d.querySelector('input').value = ''; this._d.querySelector('input').placeholder = 'use ex.: 500 m ou 2 km'; return; }
+      const metros = +mt[1] * (mt[2] && mt[2].startsWith('k') || (mt[2] || '').startsWith('qui') ? 1000 : (!mt[2] && +mt[1] < 50 ? 1000 : 1));
+      const m = this._m, alvo = metros / this.options.largura, atual = this._mpp();
+      let z = m.getZoom() + Math.log2(atual / alvo);
+      z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z));
+      const snap = m.options.zoomSnap; m.options.zoomSnap = 0;
+      this._fixa = metros; m.setZoom(z, { animate: false }); m.options.zoomSnap = snap;
+      this._editar(false); this._atualizar();
+    },
+  });
+  new Escala().addTo(mapa);
 
   mapa.createPane('temas').style.zIndex = 350;   // mapas temáticos ficam abaixo dos limites e marcadores
   const camadas = {

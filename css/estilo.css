@@ -394,3 +394,11 @@ a.ini-card:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2
   #painel.oculto ~ #alternar-painel { left: 0; }
   #alternar-painel:hover { background: var(--fundo-2); }
 }
+
+/* ===== Escala editável ===== */
+.escala-editavel { background: rgba(255,255,255,.88); border-radius: 6px; padding: 3px 7px 5px; box-shadow: 0 1px 4px rgba(0,0,0,.2); color: #1F2124; font-size: 12px; text-align: left; }
+.escala-editavel .esc-rotulo { border: 0; background: none; padding: 0 0 2px; font: 600 12px system-ui, sans-serif; color: #1F2124; cursor: pointer; text-decoration: underline dotted; }
+.escala-editavel .esc-barra { height: 6px; border: 2px solid #1F2124; border-top: 0; min-width: 20px; }
+.escala-editavel .esc-form { display: flex; gap: 4px; margin: 0 0 4px; }
+.escala-editavel .esc-form input { width: 120px; margin: 0; padding: 3px 6px; font-size: 12px; }
+.escala-editavel .esc-form button { padding: 3px 8px; font-size: 12px; }
