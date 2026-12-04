@@ -382,3 +382,15 @@ a.ini-card:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2
 @media (prefers-color-scheme: dark) { .rel-achou { color: #7cc1bd; } }
 .legenda-mapa .leg-setor { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .legenda-mapa { max-width: 420px; }
+
+/* ===== Recolher o painel lateral (computador) ===== */
+@media (min-width: 761px) {
+  #painel { transition: margin-left .25s ease; }
+  #painel.oculto { margin-left: -360px; }
+  #alternar-painel { display: grid; place-items: center; position: absolute; top: 50%; left: 360px; transform: translateY(-50%);
+    width: 22px; height: 56px; padding: 0; border: 1px solid var(--borda); border-left: 0; border-radius: 0 8px 8px 0;
+    background: var(--fundo); color: var(--texto); font-size: 18px; font-weight: 700; box-shadow: 2px 0 6px rgba(0,0,0,.15);
+    transition: left .25s ease; z-index: 1100; }
+  #painel.oculto ~ #alternar-painel { left: 0; }
+  #alternar-painel:hover { background: var(--fundo-2); }
+}

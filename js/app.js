@@ -925,7 +925,17 @@
     b.classList.add('ativa'); $(`#aba-${b.dataset.aba}`).classList.add('ativa');
     if (b.dataset.aba === 'usuarios') desenharUsuarios();
   }));
-  $('#alternar-painel').addEventListener('click', () => $('#painel').classList.toggle('oculto'));
+  // Recolher/abrir o painel lateral (computador: desliza para a esquerda; celular: desce). Lembra a escolha.
+  function painelRecolhido(sim, salvar = true) {
+    $('#painel').classList.toggle('oculto', sim);
+    $('#alternar-painel').setAttribute('aria-expanded', String(!sim));
+    $('#alternar-painel').title = sim ? 'Mostrar painel' : 'Recolher painel';
+    $('#alternar-painel').textContent = innerWidth <= 760 ? '☰' : (sim ? '›' : '‹');
+    if (salvar && innerWidth > 760) { try { localStorage.setItem('painel-recolhido', sim ? '1' : '0'); } catch { /* ignora */ } }
+    setTimeout(() => mapa.invalidateSize(), 260);
+  }
+  $('#alternar-painel').addEventListener('click', () => painelRecolhido(!$('#painel').classList.contains('oculto')));
+  try { if (innerWidth > 760 && localStorage.getItem('painel-recolhido') === '1') painelRecolhido(true, false); else painelRecolhido($('#painel').classList.contains('oculto'), false); } catch { /* ignora */ }
 
   function atualizarTudo() {
     cacheAcesso = null;
