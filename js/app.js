@@ -488,7 +488,7 @@
     $$('#abas-setor button').forEach((x) => { x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', String(x === b)); });
     desenharLista(); desenharMarcadores();
     const sel = posicionadas().filter((c) => filtrar().includes(c));
-    if (sel.length && /^\d$/.test(filtroAba)) mapa.fitBounds(L.latLngBounds(sel.map((c) => [c.lat, c.lng])).pad(0.3), { maxZoom: 16 });
+    if (sel.length && /^\d$/.test(filtroAba)) mapa.fitBounds(L.latLngBounds(sel.map((c) => [c.lat, c.lng])).pad(0.3), { maxZoom: 16, ...folgaPainel() });
   }));
 
   // Legenda dos ícones no canto do mapa
@@ -1073,17 +1073,6 @@
     $('#alternar-painel').textContent = innerWidth <= 760 ? '☰' : (sim ? '›' : '‹');
     if (salvar && innerWidth > 760) { try { localStorage.setItem('painel-recolhido', sim ? '1' : '0'); } catch { /* ignora */ } }
   }
-  // Enquanto o painel desliza, o mapa acompanha quadro a quadro e o que está na tela fica parado:
-  // o mapa ganha (ou perde) espaço pela esquerda, sem esticar nem pular.
-  (() => {
-    const el = $('#mapa'); let largura = el.clientWidth;
-    new ResizeObserver(() => {
-      const nova = el.clientWidth, dx = nova - largura; largura = nova;
-      if (!dx || $('#app').hidden) return;
-      mapa.invalidateSize({ pan: false, animate: false });
-      if (innerWidth > 760) mapa.panBy([-dx, 0], { animate: false });
-    }).observe(el);
-  })();
   $('#alternar-painel').addEventListener('click', () => painelRecolhido(!$('#painel').classList.contains('oculto')));
   try { if (innerWidth > 760 && localStorage.getItem('painel-recolhido') === '1') painelRecolhido(true, false); else painelRecolhido($('#painel').classList.contains('oculto'), false); } catch { /* ignora */ }
 
@@ -1398,10 +1387,12 @@
     }).join('');
   }
 
+  // No computador o painel fica por cima do mapa: enquadramentos deixam espaço para ele.
+  const folgaPainel = () => ({ paddingTopLeft: [innerWidth > 760 && !$('#painel').classList.contains('oculto') ? 370 : 10, 10], paddingBottomRight: [10, 10] });
   function abrirMapa(aba) {
     mostrarTela('#app');
     mapa.invalidateSize();
-    if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), { padding: [10, 10] }); mapaJaAberto = true; }
+    if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), folgaPainel()); mapaJaAberto = true; }
     const botao = aba && $(`#abas-principais [data-aba="${aba}"]`);
     if (botao && !botao.hidden) botao.click();
   }

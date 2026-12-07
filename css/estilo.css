@@ -385,8 +385,13 @@ a.ini-card:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2
 
 /* ===== Recolher o painel lateral (computador) ===== */
 @media (min-width: 761px) {
-  #painel { transition: margin-left .25s ease; }
-  #painel.oculto { margin-left: -360px; }
+  /* O painel desliza POR CIMA do mapa; o mapa ocupa sempre a tela inteira e nunca muda de tamanho. */
+  #app { position: relative; }
+  #painel { position: absolute; top: 0; bottom: 0; left: 0; transition: transform .25s ease; box-shadow: 2px 0 10px rgba(0,0,0,.12); }
+  #painel.oculto { transform: translateX(-100%); box-shadow: none; }
+  #mapa { position: absolute; inset: 0; }
+  #mapa .leaflet-left { transition: transform .25s ease; }
+  #painel:not(.oculto) ~ #mapa .leaflet-left { transform: translateX(360px); }
   #alternar-painel { display: grid; place-items: center; position: absolute; top: 50%; left: 360px; transform: translateY(-50%);
     width: 22px; height: 56px; padding: 0; border: 1px solid var(--borda); border-left: 0; border-radius: 0 8px 8px 0;
     background: var(--fundo); color: var(--texto); font-size: 18px; font-weight: 700; box-shadow: 2px 0 6px rgba(0,0,0,.15);
