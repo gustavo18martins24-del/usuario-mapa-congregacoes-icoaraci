@@ -1072,8 +1072,18 @@
     $('#alternar-painel').title = sim ? 'Mostrar painel' : 'Recolher painel';
     $('#alternar-painel').textContent = innerWidth <= 760 ? '☰' : (sim ? '›' : '‹');
     if (salvar && innerWidth > 760) { try { localStorage.setItem('painel-recolhido', sim ? '1' : '0'); } catch { /* ignora */ } }
-    setTimeout(() => mapa.invalidateSize(), 260);
   }
+  // Enquanto o painel desliza, o mapa acompanha quadro a quadro e o que está na tela fica parado:
+  // o mapa ganha (ou perde) espaço pela esquerda, sem esticar nem pular.
+  (() => {
+    const el = $('#mapa'); let largura = el.clientWidth;
+    new ResizeObserver(() => {
+      const nova = el.clientWidth, dx = nova - largura; largura = nova;
+      if (!dx || $('#app').hidden) return;
+      mapa.invalidateSize({ pan: false, animate: false });
+      if (innerWidth > 760) mapa.panBy([-dx, 0], { animate: false });
+    }).observe(el);
+  })();
   $('#alternar-painel').addEventListener('click', () => painelRecolhido(!$('#painel').classList.contains('oculto')));
   try { if (innerWidth > 760 && localStorage.getItem('painel-recolhido') === '1') painelRecolhido(true, false); else painelRecolhido($('#painel').classList.contains('oculto'), false); } catch { /* ignora */ }
 
