@@ -36,6 +36,11 @@ body { margin: 0; background: #4a4c50; font-family: system-ui, -apple-system, "S
 .norte { position: absolute; width: 11mm; z-index: 2; }
 .fonte { font-size: 6.8pt; color: #555; line-height: 1.35; }
 /* apresentação */
+.arte .leg-arte { position: absolute; z-index: 3; right: 15mm; top: 44mm; background: rgba(242,233,216,.94); border: .4mm solid var(--carvao); padding: 3mm 4mm; font: 8.5pt Georgia, serif; min-width: 34mm; }
+.leg-arte h3 { margin: 0 0 2mm; font: 700 8pt system-ui; letter-spacing: .18em; text-transform: uppercase; color: var(--teal); }
+.leg-arte div { display: flex; align-items: center; gap: 2mm; margin: 1.1mm 0; } .leg-arte b { margin-left: auto; font: 600 8pt system-ui; color: #6b6253; }
+.leg-arte i { width: 3.4mm; height: 3.4mm; border-radius: 50%; border: .35mm solid #FFFDF8; box-shadow: 0 0 0 .2mm #1F212466; }
+.leg-arte .tot { border-top: .3mm solid #1F212433; margin-top: 2mm; padding-top: 1.5mm; font-style: italic; color: var(--teal); }
 .arte { background: var(--creme); } .arte .mapa { border: .5mm solid var(--carvao); }
 .arte .cartela { position: absolute; z-index: 3; background: rgba(242,233,216,.94); padding: 5mm 7mm; border: .4mm solid var(--carvao); }
 .arte .cartela h1 { margin: 0; font: 800 30pt/0.95 Georgia, "Times New Roman", serif; letter-spacing: .18em; }
@@ -155,6 +160,56 @@ function estiloArte(s) {
   return s;
 }
 
+// ---- variantes de destaque das congregações no modelo Apresentação (prévias) ----
+function svgPinoArte(cor, sede) {
+  const w = sede ? 30 : 20, h = sede ? 40 : 27, r = w / 2 - 1.5;
+  const corpo = `M${w / 2} ${h - 1} C ${w / 2 - r * .35} ${h - r * .9}, 1.5 ${r * 1.35}, 1.5 ${r + 1.5} A ${r} ${r} 0 1 1 ${w - 1.5} ${r + 1.5} C ${w - 1.5} ${r * 1.35}, ${w / 2 + r * .35} ${h - r * .9}, ${w / 2} ${h - 1} Z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 2}" height="${(h + 3) * 2}" viewBox="0 0 ${w} ${h + 3}">
+    <ellipse cx="${w / 2}" cy="${h + .5}" rx="${w * .22}" ry="1.6" fill="#1F2124" opacity=".28"/>
+    <path d="${corpo}" fill="${cor}" stroke="${sede ? '#1F2124' : '#F2E9D8'}" stroke-width="${sede ? 2 : 1.6}"/>
+    ${sede ? '' : `<circle cx="${w / 2}" cy="${r + 1.5}" r="${r * .38}" fill="#F2E9D8"/>`}</svg>`;
+}
+function carregarImagem(svg) { return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }); }
+function legendaArte(sel) {
+  const cont = {}; sel.forEach((c) => { cont[c.setor] = (cont[c.setor] || 0) + 1; });
+  const el = document.createElement('div'); el.className = 'leg-arte';
+  el.innerHTML = '<h3>Setores</h3>' + Object.keys(cont).sort().map((s) => `<div><i style="background:${COR[s]}"></i>Setor ${s}<b>${cont[s]}</b></div>`).join('') +
+    `<div class="tot">${sel.length} congregações</div>`;
+  document.getElementById('folha').appendChild(el);
+}
+async function destaqueArte(v, sel, corSetor) {
+  // base mais calma: bairros em tom neutro para as congregações saltarem
+  mapa.setPaintProperty('b-fill', 'fill-color', '#e4d8bf'); mapa.setPaintProperty('b-fill', 'fill-opacity', 0.55);
+  mapa.setPaintProperty('b-linha', 'line-color', '#8a7f6c'); mapa.setPaintProperty('b-linha', 'line-opacity', 0.7);
+  mapa.setPaintProperty('b-nome', 'text-color', '#6b6253'); mapa.setLayoutProperty('b-nome', 'text-size', 11);
+  legendaArte(sel);
+  const ordem = ['case', ['get', 'sede'], 2, 1];
+  if (v === 'A') {
+    for (const s of [1, 2, 3, 4, 5]) for (const sede of [false, true]) mapa.addImage(`p${s}${sede ? 's' : ''}`, await carregarImagem(svgPinoArte(COR[s], sede)), { pixelRatio: 2 });
+    mapa.addLayer({ id: 'c', type: 'symbol', source: 'congs', layout: {
+      'icon-image': ['concat', 'p', ['to-string', ['get', 'setor']], ['case', ['get', 'sede'], 's', '']], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'symbol-sort-key': ordem, 'symbol-z-order': 'source',
+      'text-field': ['get', 'num'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-anchor': 'center', 'text-offset': [0, -2.4], 'text-allow-overlap': true, 'text-ignore-placement': true },
+      paint: { 'text-color': '#fff' } });
+  } else {
+    if (v === 'C') {
+      // fora do distrito fica esmaecido: um véu creme com "furos" nos bairros demarcados
+      const furos = []; bairros.features.filter((x) => !SEM_DEMARCACAO.includes(x.properties.nome)).forEach((f) => {
+        const g = f.geometry; (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach((pol) => furos.push(pol[0])); });
+      mapa.addSource('veu', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ...furos] } } });
+      mapa.addLayer({ id: 'veu', type: 'fill', source: 'veu', paint: { 'fill-color': '#F2E9D8', 'fill-opacity': 0.72 } }, 'b-linha');
+      mapa.setPaintProperty('b-fill', 'fill-opacity', 0);
+      mapa.setPaintProperty('b-linha', 'line-color', '#1F2124'); mapa.setPaintProperty('b-linha', 'line-opacity', 0.45);
+      mapa.addLayer({ id: 'c-sombra', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 10, 6], 'circle-color': '#1F2124', 'circle-opacity': 0.35, 'circle-blur': 0.7, 'circle-translate': [1.5, 2.5] } });
+    }
+    if (v === 'B') mapa.addLayer({ id: 'c-halo', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 22, 15], 'circle-color': corSetor, 'circle-opacity': 0.38, 'circle-blur': 0.75 } });
+    mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', layout: { 'circle-sort-key': ordem }, paint: {
+      'circle-radius': ['case', ['get', 'sede'], 9, 5], 'circle-color': corSetor,
+      'circle-stroke-color': ['case', ['get', 'sede'], '#1F2124', '#FFFDF8'], 'circle-stroke-width': ['case', ['get', 'sede'], 2.2, 1.8] } });
+    mapa.addLayer({ id: 'c-num', type: 'symbol', source: 'congs', filter: ['get', 'sede'], layout: { 'text-field': ['get', 'num'], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff' } });
+  }
+}
+
 function desenharMapa(modelo, sel) {
   if (mapa) { mapa.remove(); mapa = null; }
   $('#o-imprimir').disabled = true; $('#o-imprimir').textContent = 'Carregando mapa…';
@@ -180,7 +235,9 @@ function desenharMapa(modelo, sel) {
         { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.512, -1.33] }, properties: { n: 'BAÍA DO GUAJARÁ', r: -78 } },
         { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.428, -1.297] }, properties: { n: 'RIO MAGUARI', r: 62 } }] } });
       mapa.addLayer({ id: 'aguas', type: 'symbol', source: 'aguas', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Italic'], 'text-size': 15, 'text-letter-spacing': 0.35, 'text-rotate': ['get', 'r'], 'text-allow-overlap': true }, paint: { 'text-color': '#f4f8f9', 'text-halo-color': '#3f6474', 'text-halo-width': 1 } });
-      mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 5.5, 3.4], 'circle-color': corSetor, 'circle-stroke-color': '#F2E9D8', 'circle-stroke-width': 1.3 } });
+      const v = new URLSearchParams(location.search).get('estilo');
+      if (!v) mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 5.5, 3.4], 'circle-color': corSetor, 'circle-stroke-color': '#F2E9D8', 'circle-stroke-width': 1.3 } });
+      else destaqueArte(v, sel, corSetor);
     } else {
       mapa.addLayer({ id: 'b-linha', type: 'line', source: 'bairros', paint: { 'line-color': '#59718A', 'line-width': 1.4, 'line-dasharray': [3, 2] } });
       mapa.addLayer({ id: 'b-nome', type: 'symbol', source: 'bairros', layout: { 'text-field': ['upcase', ['get', 'nome']], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-letter-spacing': 0.12 }, paint: { 'text-color': '#59718A', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
