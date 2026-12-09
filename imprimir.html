@@ -51,6 +51,7 @@ body { margin: 0; background: #4a4c50; font-family: system-ui, -apple-system, "S
 <style id="pagina"></style>
 </head><body>
 <div class="opcoes">
+  <button id="o-voltar" type="button">← Voltar ao mapa</button>
   <label>Modelo <select id="o-modelo"><option value="tecnico">Técnico (legenda, escala, fontes)</option><option value="arte">Apresentação – Icoaraci</option></select></label>
   <label>O que mostrar <select id="o-sel"></select></label>
   <label>Escala <input id="o-esc" class="esc" value="1:30.000" inputmode="numeric" aria-label="Escala, ex.: 1:10.000"></label>
@@ -78,8 +79,12 @@ const fmt = (n) => Number(n).toLocaleString('pt-BR');
 
 // Dados enviados pelo mapa (congregações posicionadas, áreas e o enquadramento atual)
 let D = null;
+document.getElementById('o-voltar').addEventListener('click', () => {
+  if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
+  else location.href = 'index.html#mapa';
+});
 try { D = JSON.parse(localStorage.getItem('impressao-mapa') || 'null'); } catch { /* sem armazenamento */ }
-if (!D) { document.body.innerHTML = '<p style="color:#fff;padding:30px;font:16px system-ui">Abra esta tela pelo botão <b>Imprimir</b> no mapa.</p>'; throw new Error('sem dados'); }
+if (!D) { document.body.innerHTML = '<p style="color:#fff;padding:30px;font:16px system-ui">Abra esta tela pelo botão <b>Imprimir</b> no mapa.<br><br><a href="index.html#mapa" style="color:#F2E9D8">← Voltar ao mapa</a></p>'; throw new Error('sem dados'); }
 
 let mapa = null, estiloBase = null, bairros = null, centro = D.centro, escala = 30000;
 

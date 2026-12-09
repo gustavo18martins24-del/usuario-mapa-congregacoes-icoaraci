@@ -226,7 +226,9 @@
           congregacoes: posicionadas().map((x) => ({ nome: x.nome, area: x.area, setor: setorDe(x), sede: ehSedeVisual(x), num: x.sede_area ? numeroArea(x.area) : '', lat: x.lat, lng: x.lng })),
         };
         try { localStorage.setItem('impressao-mapa', JSON.stringify(dados)); } catch { avisar('Não foi possível preparar a impressão neste navegador.', 'erro'); return; }
-        window.open('imprimir.html', '_blank');
+        // No app instalado abre na mesma janela (com botão Voltar); no navegador, em outra aba.
+        if (matchMedia('(display-mode: standalone)').matches) location.href = 'imprimir.html';
+        else window.open('imprimir.html', '_blank');
       });
       return b;
     },
