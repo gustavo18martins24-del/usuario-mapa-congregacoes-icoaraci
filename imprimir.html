@@ -136,7 +136,7 @@ function montar() {
     const b = barraEscala(40);
     f.className = 'folha arte';
     f.innerHTML = `<div class="mapa" id="m" style="left:${caixa.x}mm;top:${caixa.y}mm;width:${caixa.w}mm;height:${caixa.h}mm"></div>
-      <div class="cartela" style="left:15mm;top:15mm"><h1>${titulo.toUpperCase()}</h1><div class="lin"></div><p>Campo da Assembleia de Deus · Belém do Pará</p></div>
+      <div class="cartela" style="left:15mm;top:15mm;max-width:${pw - 70}mm"><h1${titulo.length > 14 ? ' style="font-size:18pt;letter-spacing:.1em"' : ''}>${titulo.toUpperCase()}</h1><div class="lin"></div><p>Campo da Assembleia de Deus · Belém do Pará</p></div>
       <div class="rosa" style="right:18mm;top:16mm">${ROSA}</div>
       <div class="esc-arte" style="right:15mm;bottom:13mm">1 : ${fmt(escala)}${b.html}</div>
       <div class="rodape" style="left:15mm;bottom:13mm">Base © OpenStreetMap / OpenFreeMap · Bairros: IBGE, Censo 2022 · SIRGAS 2000 · ${hoje}</div>`;
@@ -160,7 +160,7 @@ function estiloArte(s) {
   return s;
 }
 
-// ---- variantes de destaque das congregações no modelo Apresentação (prévias) ----
+// ---- destaque das congregações no modelo Apresentação (C = padrão; A e B = alternativas) ----
 function svgPinoArte(cor, sede) {
   const w = sede ? 30 : 20, h = sede ? 40 : 27, r = w / 2 - 1.5;
   const corpo = `M${w / 2} ${h - 1} C ${w / 2 - r * .35} ${h - r * .9}, 1.5 ${r * 1.35}, 1.5 ${r + 1.5} A ${r} ${r} 0 1 1 ${w - 1.5} ${r + 1.5} C ${w - 1.5} ${r * 1.35}, ${w / 2 + r * .35} ${h - r * .9}, ${w / 2} ${h - 1} Z`;
@@ -197,7 +197,7 @@ async function destaqueArte(v, sel, corSetor) {
       const furos = []; bairros.features.filter((x) => !SEM_DEMARCACAO.includes(x.properties.nome)).forEach((f) => {
         const g = f.geometry; (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach((pol) => furos.push(pol[0])); });
       mapa.addSource('veu', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ...furos] } } });
-      mapa.addLayer({ id: 'veu', type: 'fill', source: 'veu', paint: { 'fill-color': '#F2E9D8', 'fill-opacity': 0.72 } }, 'b-linha');
+      mapa.addLayer({ id: 'veu', type: 'fill', source: 'veu', paint: { 'fill-color': '#F2E9D8', 'fill-opacity': 0.4 } }, 'b-linha');
       mapa.setPaintProperty('b-fill', 'fill-opacity', 0);
       mapa.setPaintProperty('b-linha', 'line-color', '#1F2124'); mapa.setPaintProperty('b-linha', 'line-opacity', 0.45);
       mapa.addLayer({ id: 'c-sombra', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 10, 6], 'circle-color': '#1F2124', 'circle-opacity': 0.35, 'circle-blur': 0.7, 'circle-translate': [1.5, 2.5] } });
@@ -235,9 +235,8 @@ function desenharMapa(modelo, sel) {
         { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.512, -1.33] }, properties: { n: 'BAÍA DO GUAJARÁ', r: -78 } },
         { type: 'Feature', geometry: { type: 'Point', coordinates: [-48.428, -1.297] }, properties: { n: 'RIO MAGUARI', r: 62 } }] } });
       mapa.addLayer({ id: 'aguas', type: 'symbol', source: 'aguas', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Italic'], 'text-size': 15, 'text-letter-spacing': 0.35, 'text-rotate': ['get', 'r'], 'text-allow-overlap': true }, paint: { 'text-color': '#f4f8f9', 'text-halo-color': '#3f6474', 'text-halo-width': 1 } });
-      const v = new URLSearchParams(location.search).get('estilo');
-      if (!v) mapa.addLayer({ id: 'c', type: 'circle', source: 'congs', paint: { 'circle-radius': ['case', ['get', 'sede'], 5.5, 3.4], 'circle-color': corSetor, 'circle-stroke-color': '#F2E9D8', 'circle-stroke-width': 1.3 } });
-      else destaqueArte(v, sel, corSetor);
+      // padrão: C (Distrito em foco). A e B continuam disponíveis para prévia via ?estilo=A|B
+      destaqueArte(new URLSearchParams(location.search).get('estilo') || 'C', sel, corSetor);
     } else {
       mapa.addLayer({ id: 'b-linha', type: 'line', source: 'bairros', paint: { 'line-color': '#59718A', 'line-width': 1.4, 'line-dasharray': [3, 2] } });
       mapa.addLayer({ id: 'b-nome', type: 'symbol', source: 'bairros', layout: { 'text-field': ['upcase', ['get', 'nome']], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-letter-spacing': 0.12 }, paint: { 'text-color': '#59718A', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
