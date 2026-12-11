@@ -2,5 +2,6 @@
  "_leia": "Nomes como aparecem no Selfmaster → nome da congregação no site. O casamento automático já ignora maiúsculas, acentos e espaços; liste aqui só o que sobrar. Valor null = ignorar (congregação retirada do distrito).",
  "SHEKINÁH": "Shekinah",
  "BETH SHALOM": "Beth Shalon",
- "ÁGAPE": null
+ "ÁGAPE": null,
+ "BOM PASTOR": null
 }
