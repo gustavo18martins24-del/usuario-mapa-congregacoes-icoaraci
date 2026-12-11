@@ -104,7 +104,7 @@
   // ================= LOGIN =================
   let modoLogin = 'entrar';
   function mostrarTela(id) {
-    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#app'].forEach((t) => { $(t).hidden = t !== id; });
+    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-usuarios', '#app'].forEach((t) => { $(t).hidden = t !== id; });
   }
   $$('.abas-login button').forEach((b) => b.addEventListener('click', () => {
     modoLogin = b.dataset.modo;
@@ -1036,7 +1036,7 @@
     try {
       const ps = await Dados.perfis();
       const pend = ps.filter((p) => p.papel === 'pendente').length;
-      $('[data-aba=usuarios]').textContent = pend ? `Usuários (${pend})` : 'Usuários';
+      $('#tela-usuarios h1').textContent = pend ? `Usuários (${pend} aguardando)` : 'Usuários';
       const optsArea = areas.map((a) => `<option>${esc(a.nome)}</option>`).join('');
       el.innerHTML = ps.sort((a, b) => (a.papel !== 'pendente') - (b.papel !== 'pendente')).map((p) => `
         <div class="usuario-item${p.papel === 'pendente' ? ' pendente' : ''}" data-id="${esc(p.id)}">
@@ -1065,7 +1065,6 @@
   $$('#abas-principais button').forEach((b) => b.addEventListener('click', () => {
     $$('#abas-principais button, .aba').forEach((x) => x.classList.remove('ativa'));
     b.classList.add('ativa'); $(`#aba-${b.dataset.aba}`).classList.add('ativa');
-    if (b.dataset.aba === 'usuarios') desenharUsuarios();
   }));
   // Recolher/abrir o painel lateral (computador: desliza para a esquerda; celular: desce). Lembra a escolha.
   function painelRecolhido(sim, salvar = true) {
@@ -1403,7 +1402,10 @@
     const rota = location.hash.replace('#', '');
     if (rota === 'mapa') abrirMapa('congregacoes');
     else if (rota === 'cadastro') abrirMapa('cadastro');
-    else if (rota === 'usuarios') abrirMapa('usuarios');
+    else if (rota === 'usuarios') {
+      if (!ehAdmin() || Dados.modo !== 'nuvem') { location.hash = '#inicio'; return; }
+      mostrarTela('#tela-usuarios'); await desenharUsuarios();
+    }
     else if (rota === 'relatorio') await abrirRelatorio();
     else {
       mostrarTela('#tela-inicio'); desenharInicio();

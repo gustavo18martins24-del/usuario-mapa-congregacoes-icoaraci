@@ -95,6 +95,19 @@
   </div>
 </div>
 
+<!-- ============ USUÁRIOS (ferramenta, admin) ============ -->
+<div id="tela-usuarios" hidden>
+  <header class="rel-topo">
+    <a href="#inicio" class="voltar-inicio">← Início</a>
+    <h1>Usuários</h1>
+    <span class="rel-esp"></span>
+  </header>
+  <main class="usu-conteudo">
+    <p class="dica"><b>Leitor:</b> vê o mapa. <b>Editor:</b> edita as congregações da área dele. <b>Admin:</b> edita tudo e aprova usuários.</p>
+    <div id="lista-usuarios"></div>
+  </main>
+</div>
+
 <!-- ============ MAPA (ferramenta) ============ -->
 <div id="app" hidden>
   <aside id="painel">
@@ -112,7 +125,6 @@
       <button data-aba="congregacoes" class="ativa">Congregações</button>
       <button data-aba="analise">Análise</button>
       <button data-aba="cadastro" data-papel="editor admin">Cadastro</button>
-      <button data-aba="usuarios" data-papel="admin" data-modo="nuvem">Usuários</button>
     </nav>
 
     <!-- ABA: CONGREGAÇÕES -->
@@ -220,12 +232,6 @@
         </div>
         <button id="btn-apagar" class="perigo" data-modo="local">Recomeçar (apagar dados deste navegador)</button>
       </details>
-    </section>
-
-    <!-- ABA: USUÁRIOS -->
-    <section id="aba-usuarios" class="aba">
-      <p class="dica"><b>Leitor:</b> vê o mapa. <b>Editor:</b> edita as congregações da área dele. <b>Admin:</b> edita tudo e aprova usuários.</p>
-      <div id="lista-usuarios"></div>
     </section>
 
     <footer>Mapa base © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · nomes de ruas: IBGE (Censo 2022)</footer>
