@@ -8,8 +8,9 @@ novo() { $P -c 'drop database if exists teste_mapa' -c 'create database teste_ma
          $P -d teste_mapa -f supabase/schema.sql 2>/dev/null
          $P -d teste_mapa -f supabase/schema.sql 2>/dev/null; }   # 2x: precisa ser idempotente
 novo; $P -d teste_mapa -f supabase/testes/testes_permissoes.sql | grep -E 'PASSARAM'
-novo; for i in 1 2; do $P -d teste_mapa -f supabase/seed.sql -f supabase/privado/seed_responsaveis.sql >/dev/null; done
-$P -d teste_mapa -f supabase/testes/testes_carga.sql | grep -E 'OK'
+novo; PRIV=""; [ -f supabase/privado/seed_responsaveis.sql ] && PRIV="-f supabase/privado/seed_responsaveis.sql"
+for i in 1 2; do $P -d teste_mapa -f supabase/seed.sql $PRIV >/dev/null; done
+if [ -n "$PRIV" ]; then $P -d teste_mapa -f supabase/testes/testes_carga.sql | grep -E 'OK'; else echo 'CARGA INICIAL: pulada (supabase/privado/ ausente nesta máquina)'; fi
 novo; $P -d teste_mapa -f supabase/seed.sql >/dev/null
 $P -d teste_mapa -f supabase/relatorio_espiritual.sql 2>/dev/null; $P -d teste_mapa -f supabase/relatorio_espiritual.sql 2>/dev/null
 $P -d teste_mapa -f supabase/testes/testes_relatorio.sql | grep -E 'OK'

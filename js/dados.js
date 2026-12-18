@@ -121,6 +121,57 @@ window.Dados = (() => {
     }
     async registrarConferencia(c) { erro(await this.sb.from('conferencias_relatorio').insert(c)); }
     async atualizarPerfil(id, campos) { erro(await this.sb.from('perfis').update(campos).eq('id', id)); }
+    // ----- Membros (admin: todos; editor: só a área dele — regra no banco) -----
+    async membrosBuscar({ q = '', f = {}, pagina = 0, porPagina = 50 } = {}) {
+      let b = this.sb.from('membros').select(
+        'codigo,nome,data_nascimento,tipo,situacao,congregacao_id,congregacao_origem,cargo,departamento,data_batismo,revisar', { count: 'exact' });
+      const SIT = { ATIVO: ['ATIVO'], MUDANCA: ['MUDANÇA', 'DECLARAÇÃO DE MUDANÇA'], DESCONHECIDO: ['DESCONHECIDO'], OBITO: ['OBITO'],
+                    AFASTADOS: ['AFASTADO', 'DISCIPLINADO', 'DESLIGADO'] };
+      if (f.situacao && SIT[f.situacao]) b = b.in('situacao', SIT[f.situacao]);
+      if (f.tipo) b = b.eq('tipo', f.tipo);
+      if (f.congregacoes) b = b.in('congregacao_id', f.congregacoes);
+      if (f.semCongregacao) b = b.is('congregacao_id', null);
+      if (f.cargo) b = b.eq('cargo', f.cargo);
+      if (f.departamento) b = b.eq('departamento', f.departamento);
+      if (f.revisar) b = b.contains('revisar', [f.revisar]);
+      const t = String(q).replace(/[,()*%\\]/g, ' ').trim();
+      if (t) {
+        const dig = t.replace(/\D/g, '');
+        if (/^[\d\s.\-/()]+$/.test(t) && dig.length === 11) b = b.or(`cpf.eq.${dig},whatsapp.ilike.*${dig.slice(-8)}*`);
+        else if (/^#?\d{1,6}$/.test(t)) b = b.eq('codigo', Number(dig));
+        else if (/^[\d\s.\-()]+$/.test(t) && dig.length >= 8) b = b.or(`whatsapp.ilike.*${dig.slice(-8)}*,telefone.ilike.*${dig.slice(-8)}*`);
+        else {
+          const n = t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '%');
+          b = b.or(`nome_busca.ilike.*${n}*,mae.ilike.*${t.replace(/\s+/g, '%')}*`);
+        }
+      }
+      const r = await b.order('nome').range(pagina * porPagina, pagina * porPagina + porPagina - 1);
+      return { linhas: erro(r) || [], total: r.count ?? 0 };
+    }
+    async membro(codigo) { return erro(await this.sb.from('membros').select('*').eq('codigo', codigo).maybeSingle()); }
+    async membroDetalhes(codigo) {
+      const [h, f, a] = await Promise.all([
+        this.sb.from('membros_historico').select('*').eq('codigo', codigo).order('data', { ascending: false }),
+        this.sb.from('membros_funcoes').select('*').eq('codigo', codigo).order('inicio'),
+        this.sb.from('membros_alteracoes').select('*').eq('codigo', codigo).order('em', { ascending: false }).limit(300),
+      ]);
+      return { historico: erro(h) || [], funcoes: erro(f) || [], alteracoes: erro(a) || [] };
+    }
+    async salvarMembro(campos, codigo) {
+      const q = codigo ? this.sb.from('membros').update(campos).eq('codigo', codigo) : this.sb.from('membros').insert(campos);
+      const r = erro(await q.select());
+      if (!r || !r.length) throw new Error('Você não tem permissão para alterar esta ficha.');
+      return r[0];
+    }
+    async adicionarEvento(ev) { erro(await this.sb.from('membros_historico').insert(ev)); }
+    async salvarFuncao(fn) {
+      const { id, ...campos } = fn;
+      erro(await (id ? this.sb.from('membros_funcoes').update(campos).eq('id', id) : this.sb.from('membros_funcoes').insert(campos)));
+    }
+    async removerFuncao(id) { erro(await this.sb.from('membros_funcoes').delete().eq('id', id)); }
+    async resumoMembros() { return erro(await this.sb.rpc('resumo_membros')); }
+    async ligarCongregacao(origem, cid) { return erro(await this.sb.rpc('ligar_congregacao', { p_origem: origem, p_cid: cid })); }
+    async cargaMembros(lote) { return erro(await this.sb.rpc('carga_membros', { lote })); }
     aoMudar(cb) {
       this.sb.channel('mudancas-congregacoes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'congregacoes' }, (p) => cb(p))

@@ -152,6 +152,19 @@ create table if not exists public.membros_alteracoes (
 );
 create index if not exists membros_alteracoes_codigo on public.membros_alteracoes (codigo, em desc);
 
+-- Correspondências decididas na triagem: nome do Selfmaster → congregação. A carga também usa esta tabela.
+create table if not exists public.membros_congregacao_mapa (
+  origem          text primary key,
+  congregacao_id  uuid not null references public.congregacoes(id) on delete cascade,
+  definido_em     timestamptz not null default now(),
+  definido_por    uuid default auth.uid() references auth.users(id) on delete set null
+);
+alter table public.membros_congregacao_mapa enable row level security;
+revoke all on public.membros_congregacao_mapa from anon;
+grant select on public.membros_congregacao_mapa to authenticated;
+drop policy if exists mapa_ver on public.membros_congregacao_mapa;
+create policy mapa_ver on public.membros_congregacao_mapa for select to authenticated using (public.meu_papel() = 'admin');
+
 -- ---------- Funções auxiliares ----------
 -- Área da congregação de um membro (para a regra do editor).
 create or replace function public.area_da_congregacao(cid uuid) returns text
@@ -177,6 +190,9 @@ begin
     raise exception 'O código do membro não pode ser alterado (%).', old.codigo;
   end if;
   new.cpf := nullif(regexp_replace(coalesce(new.cpf, ''), '\D', '', 'g'), '');
+  -- pendência resolvida some sozinha
+  if new.situacao <> 'DESCONHECIDO' then new.revisar := array_remove(new.revisar, 'situacao_desconhecida'); end if;
+  if new.congregacao_id is not null then new.revisar := array_remove(new.revisar, 'congregacao_nao_reconhecida'); end if;
   new.atualizado_em := now();
   if current_user in ('authenticated', 'anon') then new.atualizado_por := auth.uid(); end if;
   return new;
@@ -196,7 +212,8 @@ declare
 begin
   -- a carga do Selfmaster (postgres/service_role) não polui o histórico de mudanças.
   -- (função security definer: current_user seria o dono, por isso olhamos o papel da requisição)
-  if coalesce(current_setting('role', true), '') not in ('authenticated', 'anon') then return new; end if;
+  if coalesce(current_setting('role', true), '') not in ('authenticated', 'anon')
+     or current_setting('app.carga', true) = '1' then return new; end if;
   select coalesce(nome, email) into quem from public.perfis where id = auth.uid();
   if tg_op = 'INSERT' then
     insert into public.membros_alteracoes (codigo, usuario, usuario_nome, campo, depois)
@@ -210,7 +227,7 @@ begin
       values (new.codigo, auth.uid(), quem, k, a ->> k, d ->> k);
     end if;
   end loop;
-  if new.congregacao_id is distinct from old.congregacao_id then
+  if new.congregacao_id is distinct from old.congregacao_id and coalesce(current_setting('app.triagem', true), '') <> '1' then
     insert into public.membros_historico (codigo, data, tipo, descricao, criado_por)
     values (new.codigo, current_date, 'TRANSFERÊNCIA',
       coalesce((select nome from public.congregacoes where id = old.congregacao_id), old.congregacao_origem, '—') || ' → ' ||
@@ -233,7 +250,8 @@ create or replace function public.membros_funcoes_log() returns trigger
 $$
 declare quem text; r record;
 begin
-  if coalesce(current_setting('role', true), '') not in ('authenticated', 'anon') then return coalesce(new, old); end if;
+  if coalesce(current_setting('role', true), '') not in ('authenticated', 'anon')
+     or current_setting('app.carga', true) = '1' then return coalesce(new, old); end if;
   select coalesce(nome, email) into quem from public.perfis where id = auth.uid();
   r := coalesce(new, old);
   insert into public.membros_alteracoes (codigo, usuario, usuario_nome, campo, antes, depois)
@@ -286,9 +304,14 @@ create or replace function public.carga_membros(lote jsonb) returns jsonb
 $$
 declare n_m int; n_f int; n_h int; codigos int[];
 begin
-  if coalesce(current_setting('role', true), '') in ('authenticated', 'anon') then raise exception 'Somente a carga administrativa pode importar.'; end if;
+  if coalesce(current_setting('role', true), '') in ('authenticated', 'anon') and coalesce(public.meu_papel(), '') <> 'admin' then
+    raise exception 'Somente o administrador pode importar a base de membros.';
+  end if;
+  perform set_config('app.carga', '1', true);   -- a carga não conta como edição feita no app
   with dados as (
-    select x.*, (select c.id from public.congregacoes c where c.nome = x.congregacao_nome limit 1) as cid
+    select x.*, coalesce((select c.id from public.congregacoes c where c.nome = x.congregacao_nome limit 1),
+                         (select mp.congregacao_id from public.membros_congregacao_mapa mp
+                           where mp.origem = coalesce(x.congregacao_origem, '(vazio)'))) as cid
     from jsonb_to_recordset(lote -> 'membros') as x(
       codigo int, nome text, data_nascimento date, sexo text, estado_civil text, tipo_sanguineo text, naturalidade text, uf text,
       grau_instrucao text, formacao text, profissao text, rg text, cpf text, titulo_eleitoral text, zona text, secao text,
@@ -299,6 +322,9 @@ begin
       data_batismo date, local_batismo text, data_batismo_es date, local_batismo_es text, teologia boolean, local_teologia text,
       probatorio boolean, probatorio_inicio date, probatorio_fim date, numero_comieadepa text, numero_cgadb text, foto_arquivo text,
       revisar text[], selfmaster_usuario text, selfmaster_inclusao date, selfmaster_atualizacao date)
+  ), dados2 as (
+    select d.*, case when d.cid is not null then array_remove(d.revisar, 'congregacao_nao_reconhecida') else d.revisar end as revisar2
+    from dados d
   ), gravados as (
     insert into public.membros as m (codigo, nome, data_nascimento, sexo, estado_civil, tipo_sanguineo, naturalidade, uf, grau_instrucao,
       formacao, profissao, rg, cpf, titulo_eleitoral, zona, secao, endereco, numero, bairro, cidade, cep, telefone, whatsapp, email,
@@ -311,9 +337,9 @@ begin
       mae, pai, conjuge, qtd_filhos, coalesce(tipo, 'MEMBRO'), coalesce(situacao, 'DESCONHECIDO'), cid, congregacao_origem, registro, livro, pagina, cargo, departamento,
       coalesce(dizimista, false), coalesce(missoes, false), coalesce(aluno_ebd, false), coalesce(ajuda_social, false), data_conversao, local_conversao, data_recebimento, tipo_recebimento, local_origem,
       data_batismo, local_batismo, data_batismo_es, local_batismo_es, coalesce(teologia, false), local_teologia, coalesce(probatorio, false), probatorio_inicio,
-      probatorio_fim, numero_comieadepa, numero_cgadb, foto_arquivo, coalesce(revisar, '{}'), selfmaster_usuario, selfmaster_inclusao,
+      probatorio_fim, numero_comieadepa, numero_cgadb, foto_arquivo, coalesce(revisar2, '{}'), selfmaster_usuario, selfmaster_inclusao,
       selfmaster_atualizacao
-    from dados
+    from dados2
     on conflict (codigo) do update set
       nome = excluded.nome, data_nascimento = excluded.data_nascimento, sexo = excluded.sexo, estado_civil = excluded.estado_civil,
       tipo_sanguineo = excluded.tipo_sanguineo, naturalidade = excluded.naturalidade, uf = excluded.uf,
@@ -352,7 +378,50 @@ begin
   get diagnostics n_h = row_count;
   -- próxima ficha criada no app nunca reaproveita um código do Selfmaster
   perform setval('public.membros_codigo_seq', greatest((select max(codigo) from public.membros), 23356));
+  perform set_config('app.carga', '', true);
   return jsonb_build_object('membros', n_m, 'funcoes', n_f, 'historico', n_h);
 end
 $$;
-revoke all on function public.carga_membros(jsonb) from public, anon, authenticated;
+revoke all on function public.carga_membros(jsonb) from public, anon;
+grant execute on function public.carga_membros(jsonb) to authenticated;   -- a própria função só aceita admin
+
+-- ---------- Resumo e triagem ----------
+-- Números da tela de membros. Respeita as permissões de quem chama (editor só conta a área dele).
+create or replace function public.resumo_membros() returns jsonb
+  language sql stable security invoker set search_path = public as
+$$
+  select jsonb_build_object(
+    'total', count(*),
+    'ativos', count(*) filter (where situacao = 'ATIVO'),
+    'membros_ativos', count(*) filter (where situacao = 'ATIVO' and tipo = 'MEMBRO'),
+    'congregados_ativos', count(*) filter (where situacao = 'ATIVO' and tipo = 'CONGREGADO'),
+    'revisar', count(*) filter (where revisar <> '{}'),
+    'pendencias', coalesce((select jsonb_object_agg(f, n) from (select unnest(revisar) f, count(*) n from public.membros group by 1) x), '{}'),
+    'nao_reconhecidas', coalesce((select jsonb_agg(jsonb_build_object('origem', o, 'fichas', n, 'ativos', a) order by n desc)
+       from (select coalesce(congregacao_origem, '(vazio)') o, count(*) n, count(*) filter (where situacao = 'ATIVO') a
+             from public.membros where congregacao_id is null group by 1) y), '[]'))
+  from public.membros
+$$;
+grant execute on function public.resumo_membros() to authenticated;
+
+-- Liga de uma vez todas as fichas de um nome do Selfmaster a uma congregação (triagem, só admin).
+-- Fica no histórico de mudanças de cada ficha, mas não vira "transferência" (a pessoa não mudou de igreja).
+create or replace function public.ligar_congregacao(p_origem text, p_cid uuid) returns integer
+  language plpgsql security definer set search_path = public as
+$$
+declare n int;
+begin
+  if coalesce(public.meu_papel(), '') <> 'admin' then raise exception 'Somente o administrador faz a triagem.'; end if;
+  if not exists (select 1 from public.congregacoes where id = p_cid) then raise exception 'Congregação não encontrada.'; end if;
+  insert into public.membros_congregacao_mapa (origem, congregacao_id) values (p_origem, p_cid)
+    on conflict (origem) do update set congregacao_id = excluded.congregacao_id, definido_em = now(), definido_por = auth.uid();
+  perform set_config('app.triagem', '1', true);
+  update public.membros set congregacao_id = p_cid, revisar = array_remove(revisar, 'congregacao_nao_reconhecida')
+   where congregacao_id is null and coalesce(congregacao_origem, '(vazio)') = p_origem;
+  get diagnostics n = row_count;
+  perform set_config('app.triagem', '', true);
+  return n;
+end
+$$;
+revoke all on function public.ligar_congregacao(text, uuid) from public, anon;
+grant execute on function public.ligar_congregacao(text, uuid) to authenticated;

@@ -1,0 +1,216 @@
+// Teste de interface do cadastro de membros com o Supabase simulado e pessoas FICTÍCIAS.
+// Uso: servir a pasta do projeto em http://localhost:8080 e rodar: node testes/membros.js [pasta-das-capturas]
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), os = require('os');
+const raiz = path.resolve(__dirname, '..');
+const BASE = 'http://localhost:8080/';
+const SAIDA = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'membros-'));
+const estrutura = JSON.parse(fs.readFileSync(path.join(raiz, 'data/estrutura.json')));
+let n = 0;
+const estadoInicial = {
+  sessao: null,
+  usuarios: [{ id: 'u-admin', email: 'admin@teste', senha: 'segredo1' }, { id: 'u-ed', email: 'ed6@teste', senha: 'segredo2' }, { id: 'u-lei', email: 'leitor@teste', senha: 'segredo3' }],
+  perfis: [{ id: 'u-admin', email: 'admin@teste', nome: 'Pr. Administrador', papel: 'admin', area: null, criado_em: '2026-01-01' },
+           { id: 'u-ed', email: 'ed6@teste', nome: 'Líder da Área 6', papel: 'editor', area: 'Área 6', criado_em: '2026-01-02' },
+           { id: 'u-lei', email: 'leitor@teste', nome: 'Leitor', papel: 'leitor', area: null, criado_em: '2026-01-03' }],
+  areas: estrutura.areas.map((a, i) => ({ nome: a.nome, setor: a.setor, responsavel: `Responsável ${a.nome}`, ordem: i })),
+  congregacoes: estrutura.areas.flatMap((a) => a.congregacoes.map((nome) => ({ id: `c${++n}`, nome, area: a.nome, sede_area: nome === a.sede, lat: null, lng: null }))),
+};
+// Base no formato do Selfmaster (pessoas inventadas).
+const reg = (o) => ({ codigo: '0', nome: '', datanascimento: '', sexo: 'FEMININO', cpf: '', congregacao: 'BETANIA', situacao: 'ATIVO', tipopessoa: 'MEMBRO', cargo: '', departamento: '', ...o });
+const base = { origem: 'teste', registros: [
+  reg({ codigo: '101', nome: 'João Fictício da Silva', sexo: 'MASCULINO', datanascimento: '10/02/1980', cpf: '529.982.247-25', cargo: 'DIACONO', diacono: '05/05/2010', databatismo: '01/01/2000', localbatismo: 'Templo Central', fonezap: '(91) 98888-7777', mae: 'Maria Inventada' }),
+  reg({ codigo: '102', nome: 'Ana Exemplo Souza', datanascimento: '30/05/1901', congregacao: 'MARANATA', departamento: 'MULHERES' }),
+  reg({ codigo: '103', nome: 'Pedro Teste Lima', sexo: 'MASCULINO', datanascimento: '01/01/1990', congregacao: 'NOME ANTIGO', tipopessoa: 'CONGREGADO' }),
+  reg({ codigo: '104', nome: 'Rita Modelo Alves', datanascimento: '02/03/1975', congregacao: 'NOME ANTIGO', situacao: 'DESCONHECIDO' }),
+  reg({ codigo: '105', nome: 'Carlos Demo Reis', sexo: 'MASCULINO', datanascimento: '01/01/1970', cpf: '111.444.777-35', congregacao: 'ALFA' }),
+  reg({ codigo: '106', nome: 'Carla Demo Reis', datanascimento: '05/06/1972', cpf: '111.444.777-35', congregacao: 'RIO DE AGUA VIVA', situacao: 'MUDANÇA' }),
+  reg({ codigo: '107', nome: 'ÁGAPE Antiga', datanascimento: '05/06/1972', congregacao: 'ÁGAPE' }),
+] };
+const arqBase = path.join(SAIDA, 'base-ficticia.json');
+fs.writeFileSync(arqBase, JSON.stringify(base));
+
+const falhas = [];
+const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); if (!cond) falhas.push(msg); };
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1300, height: 860 } });
+  await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ path: path.join(__dirname, 'supabase-simulado.js'), contentType: 'text/javascript' }));
+  await ctx.route('**/js/config.js', (r) => r.fulfill({ body: "window.CONFIG={supabaseUrl:'https://simulado.supabase.co',supabaseAnonKey:'anon'};", contentType: 'text/javascript' }));
+  await ctx.addInitScript((e) => { if (!localStorage.getItem('supabase-simulado')) localStorage.setItem('supabase-simulado', JSON.stringify(e)); }, estadoInicial);
+  const p = await ctx.newPage();
+  const erros = []; p.on('pageerror', (e) => erros.push(e.message));
+  p.on('dialog', (d) => d.accept());
+  const estado = () => p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado')));
+  const entrar = async (email, senha) => {
+    await p.goto(BASE); await p.waitForSelector('#tela-login:not([hidden])');
+    await p.fill('#login-email', email); await p.fill('#login-senha', senha); await p.click('#btn-login');
+    await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1200);
+  };
+  const sair = async () => { await p.goto(BASE + '#inicio'); await p.waitForTimeout(400); await p.locator('.btn-sair:visible').first().click(); await p.waitForTimeout(500); };
+  const ir = async (rota) => { await p.evaluate((r) => { location.hash = r; }, rota); await p.waitForTimeout(700); };
+  const buscar = async (t) => { await p.fill('#mb-q', t); await p.waitForTimeout(700); };
+  const nomesLista = () => p.$$eval('.mb-linha .mb-pessoa b', (xs) => xs.map((x) => x.textContent));
+
+  // ---------- Admin ----------
+  await entrar('admin@teste', 'segredo1');
+  const ordem = await p.$$eval('#ini-grade .ini-card h3', (xs) => xs.map((x) => x.textContent));
+  confere(ordem[0] === 'Membros' && ordem[1] === 'Relatório Espiritual' && ordem[2] === 'Mapa das Congregações', `início: ordem Membros, Relatório, Mapa (${ordem.slice(0, 4).join(', ')})`);
+  confere(!(await p.textContent('#ini-grade')).includes('Cadastro e transferências'), 'cartão "Membros – Em breve" saiu');
+  confere((await p.textContent('#ini-hoje')).includes('Base de membros ainda não importada'), '"Para hoje" avisa que falta importar a base');
+
+  await p.click('#ini-grade a[data-ir=membros]'); await p.waitForSelector('#tela-membros:not([hidden])'); await p.waitForTimeout(600);
+  confere(await p.isVisible('#mb-q') && await p.isHidden('#mb-filtros'), 'lista: só a busca e o botão Filtros (painel fechado)');
+  confere((await p.textContent('#mb-lista')).includes('ainda não foi importada'), 'lista vazia leva à importação');
+
+  // Importação no navegador
+  await ir('#membros/triagem');
+  await p.setInputFiles('#mb-arquivo', arqBase);
+  await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-imp-txt')?.textContent || ''), null, { timeout: 15000 });
+  const txtImp = await p.textContent('#mb-imp-txt');
+  confere(txtImp.includes('Pronto: 7 fichas, 1 funções e 1 eventos'), `importação: ${txtImp}`);
+  let s = await estado();
+  const m = (c) => s.membros.find((x) => x.codigo === c);
+  const betania = s.congregacoes.find((c) => c.nome === 'Betânia').id;
+  confere(m(101).congregacao_id === betania && m(101).cargo === 'DIÁCONO' && m(101).cpf === '52998224725' && m(101).data_nascimento === '1980-02-10', 'ficha normalizada (congregação sem acento casou, cargo, CPF, data ISO)');
+  confere(m(102).revisar.includes('nascimento_suspeito') && m(104).revisar.includes('situacao_desconhecida') && m(105).revisar.includes('cpf_repetido'), 'pendências de triagem marcadas');
+  confere(m(107).congregacao_id === null && m(107).revisar.includes('congregacao_nao_reconhecida'), 'congregação retirada (Ágape) fica para triagem');
+  confere(s.membros_alteracoes.length === 0, 'importação não conta como alteração feita no app');
+
+  await p.waitForTimeout(2800);   // a tela da triagem se redesenha sozinha
+  confere((await p.textContent('#tela-membros')).includes('NOME ANTIGO'), 'triagem lista congregação não reconhecida');
+  await p.screenshot({ path: path.join(SAIDA, 'm1-triagem.png') });
+
+  // Lista, busca e filtros
+  await ir('#membros');
+  confere((await p.textContent('#mb-resumo')).includes('5 fichas'), `lista abre com os ativos (${await p.textContent('#mb-resumo')})`);
+  await buscar('joao');
+  confere((await nomesLista()).join() === 'João Fictício da Silva', 'busca sem acento: "joao" acha João');
+  await buscar('101');
+  confere((await nomesLista()).join() === 'João Fictício da Silva', 'busca pelo código');
+  await buscar('529.982.247-25');
+  confere((await nomesLista()).join() === 'João Fictício da Silva', 'busca pelo CPF');
+  await buscar('maria inventada');
+  confere((await nomesLista()).join() === 'João Fictício da Silva', 'busca pelo nome da mãe');
+  await buscar('');
+  await p.click('#mb-filtros-btn');
+  confere(await p.isVisible('#mb-filtros') && await p.locator('#mb-filtros select').count() === 8, 'todos os filtros num só painel (8)');
+  await p.selectOption('[data-f=situacao]', ''); await p.waitForTimeout(500);
+  confere((await p.textContent('#mb-resumo')).includes('7 fichas') && (await p.textContent('#mb-nfiltros')) === '1', 'filtro situação "todas" + contador no botão');
+  await p.selectOption('[data-f=area]', 'Área 6'); await p.waitForTimeout(500);
+  confere((await nomesLista()).sort().join() === 'Carla Demo Reis,Carlos Demo Reis,João Fictício da Silva', 'filtro por área');
+  await p.selectOption('[data-f=revisar]', 'cpf_repetido'); await p.waitForTimeout(500);
+  confere((await nomesLista()).length === 2, 'filtro por pendência');
+  await p.click('#mb-limpar'); await p.waitForTimeout(500);
+  confere((await p.textContent('#mb-resumo')).includes('5 fichas'), 'limpar volta ao padrão');
+  await p.screenshot({ path: path.join(SAIDA, 'm2-lista.png') });
+
+  // Ficha
+  await p.click('.mb-linha:has-text("João Fictício")'); await p.waitForTimeout(800);
+  confere((await p.textContent('.mb-cod')).includes('Código 101'), 'ficha mostra o código travado');
+  confere((await p.textContent('#mb-aba')).includes('***.982.247-**'), 'CPF aparece mascarado');
+  await p.click('#mb-cpf-ver');
+  confere((await p.textContent('#mb-cpf')) === '529.982.247-25', '"mostrar" revela o CPF');
+  confere(await p.locator('.mb-zap').count() === 1, 'link do WhatsApp');
+  await p.screenshot({ path: path.join(SAIDA, 'm3-ficha.png') });
+  await p.click('[data-aba=historico]');
+  confere((await p.textContent('#mb-aba')).includes('Batismo nas águas'), 'histórico vindo do Selfmaster');
+  await p.click('[data-aba=funcoes]');
+  confere((await p.textContent('#mb-aba')).includes('DIÁCONO'), 'função vinda do Selfmaster');
+
+  // Editar: transferir e mudar situação
+  await p.click('#mb-editar'); await p.waitForSelector('#mb-dlg[open]');
+  const portaVitoria = s.congregacoes.find((c) => c.nome === 'Porta da Vitória').id;
+  await p.selectOption('#mb-dlg [name=congregacao_id]', portaVitoria);
+  await p.fill('#mb-dlg [name=profissao]', 'Professor');
+  await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(900);
+  s = await estado();
+  const alt = s.membros_alteracoes.filter((a) => a.codigo === 101).map((a) => a.campo).sort();
+  confere(alt.join() === 'congregacao_id,profissao', `só os campos mudados vão para o log (${alt.join()})`);
+  confere(s.membros_historico.some((h) => h.codigo === 101 && h.tipo === 'TRANSFERÊNCIA'), 'transferência entra no histórico');
+  await p.click('[data-aba=alteracoes]');
+  confere((await p.textContent('#mb-aba')).includes('Porta da Vitória') && (await p.textContent('#mb-aba')).includes('Pr. Administrador'), 'aba Alterações mostra quem mudou e o quê');
+
+  // Funções: encerrar a do Selfmaster e adicionar a nova
+  await p.click('[data-aba=funcoes]');
+  await p.click('[data-acao=encerrar]'); await p.waitForSelector('#mb-dlg[open]');
+  await p.fill('#mb-dlg [name=fim]', '2024-12-31'); await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(700);
+  await p.click('#mb-fn-nova'); await p.waitForSelector('#mb-dlg[open]');
+  await p.selectOption('#mb-dlg [name=funcao]', 'PRESBÍTERO'); await p.fill('#mb-dlg [name=inicio]', '2025-01-05');
+  await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(700);
+  s = await estado();
+  const fns = s.membros_funcoes.filter((f) => f.codigo === 101);
+  confere(fns.length === 2 && fns.find((f) => f.funcao === 'DIÁCONO').fim === '2024-12-31' && fns.find((f) => f.funcao === 'PRESBÍTERO' && !f.fim), 'diácono encerrado e presbítero atual');
+  confere((await p.textContent('#mb-aba')).includes('PRESBÍTERO'), 'aba Funções atualizada');
+
+  // Registrar evento
+  await p.click('[data-aba=historico]'); await p.click('#mb-ev-abrir');
+  await p.fill('#mb-ev-form [name=data]', '2025-03-01'); await p.selectOption('#mb-ev-form [name=tipo]', 'OUTRO');
+  await p.fill('#mb-ev-form [name=descricao]', 'Consagrado na convenção'); await p.click('#mb-ev-form button[type=submit]'); await p.waitForTimeout(700);
+  confere((await p.textContent('#mb-aba')).includes('Consagrado na convenção'), 'evento registrado no histórico');
+
+  // Pendência resolvida
+  await ir('#membros/102');
+  await p.click('[data-resolver=nascimento_suspeito]'); await p.waitForTimeout(700);
+  s = await estado();
+  confere(!m(102).revisar.includes('nascimento_suspeito'), 'botão "Resolvido" tira a pendência');
+
+  // Triagem: ligar nome antigo
+  await ir('#membros/triagem'); await p.waitForTimeout(400);
+  const linhaTri = p.locator('.mb-tri tr', { hasText: 'NOME ANTIGO' });
+  await linhaTri.locator('select').selectOption(betania); await linhaTri.locator('button').click(); await p.waitForTimeout(900);
+  s = await estado();
+  confere(m(103).congregacao_id === betania && m(104).congregacao_id === betania && !m(103).revisar.includes('congregacao_nao_reconhecida'), 'ligar “NOME ANTIGO” → Betânia move as 2 fichas');
+
+  // Nova ficha
+  await ir('#membros'); await p.click('#mb-nova'); await p.waitForSelector('#mb-dlg[open]');
+  await p.fill('#mb-dlg [name=nome]', 'Novo Membro Teste'); await p.selectOption('#mb-dlg [name=congregacao_id]', betania);
+  await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(900);
+  confere((await p.textContent('.mb-cod')).includes('Código 23357'), 'ficha nova recebe o código 23357');
+
+  // Reimportar não desfaz o que foi editado
+  await ir('#membros/triagem');
+  await p.setInputFiles('#mb-arquivo', arqBase);
+  await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-imp-txt')?.textContent || ''), null, { timeout: 15000 });
+  confere((await p.textContent('#mb-imp-txt')).includes('mantidas como estão'), 'reimportação avisa que fichas editadas foram mantidas');
+  s = await estado();
+  confere(m(101).congregacao_id === portaVitoria && m(101).profissao === 'Professor' && s.membros.length === 8, 'reimportação não sobrescreve nem duplica');
+  confere(m(103).congregacao_id === betania, 'ligação da triagem vale para a reimportação');
+
+  // Celular
+  await p.setViewportSize({ width: 390, height: 844 });
+  await ir('#membros'); await p.waitForTimeout(500);
+  const larg = await p.evaluate(() => document.documentElement.scrollWidth);
+  confere(larg <= 392, `celular: sem rolagem lateral (${larg}px)`);
+  await p.screenshot({ path: path.join(SAIDA, 'm4-celular.png') });
+  await ir('#membros/101'); await p.screenshot({ path: path.join(SAIDA, 'm5-ficha-celular.png'), fullPage: true });
+  await p.setViewportSize({ width: 1300, height: 860 });
+  await sair();
+
+  // ---------- Editor da Área 6 ----------
+  await entrar('ed6@teste', 'segredo2');
+  confere((await p.$$eval('#ini-grade .ini-card h3', (xs) => xs.map((x) => x.textContent)))[0] === 'Membros', 'editor vê o cartão Membros primeiro');
+  await ir('#membros'); await p.selectOption('[data-f=situacao]', '').catch(async () => { await p.click('#mb-filtros-btn'); await p.selectOption('[data-f=situacao]', ''); });
+  await p.waitForTimeout(600);
+  const nomesEd = await nomesLista();
+  confere(nomesEd.length && !nomesEd.includes('Ana Exemplo Souza') && nomesEd.includes('Carlos Demo Reis'), `editor só vê a Área 6 (${nomesEd.join(', ')})`);
+  confere(await p.locator('#mb-ir-triagem').count() === 0 && await p.locator('[data-f=area]').count() === 0, 'editor não tem Triagem nem filtro de área');
+  await ir('#membros/102');
+  confere((await p.textContent('#tela-membros')).includes('fora da sua área'), 'editor não abre ficha de outra área pelo endereço');
+  await ir('#membros/triagem');
+  confere(!(await p.isVisible('#mb-arquivo')), 'editor não abre a triagem/importação');
+  await sair();
+
+  // ---------- Leitor ----------
+  await entrar('leitor@teste', 'segredo3');
+  confere(await p.locator('#ini-grade a[data-ir=membros]').count() === 0, 'leitor não vê o cartão Membros');
+  await ir('#membros');
+  confere((await p.textContent('#tela-membros')).includes('não inclui o cadastro de membros'), 'leitor não vê membros pelo endereço');
+
+  confere(erros.length === 0, `sem erros de JavaScript ${erros.join(' | ')}`);
+  await b.close();
+  console.log(`capturas em ${SAIDA}`);
+  console.log(falhas.length ? `\n${falhas.length} FALHA(S)` : '\nMEMBROS (INTERFACE): TODOS OS TESTES PASSARAM');
+  process.exit(falhas.length ? 1 : 0);
+})();

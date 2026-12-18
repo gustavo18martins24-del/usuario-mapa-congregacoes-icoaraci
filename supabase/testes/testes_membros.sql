@@ -70,7 +70,6 @@ do $$ begin
   assert (select count(*) from membros_alteracoes where codigo = 101 and campo = 'função presbítero') = 1, 'função nova não registrada';
   begin delete from membros where codigo = 102; exception when others then null; end;
   assert (select count(*) from membros where codigo = 102) = 1, 'ficha foi apagada';
-  begin perform public.carga_membros('{}'); raise exception 'admin chamou a carga pelo app'; exception when insufficient_privilege then null; end;
   raise notice 'OK admin, histórico, código fixo, sem apagar';
 end $$;
 reset role;
@@ -86,4 +85,38 @@ do $$ begin
   assert (select count(*) from membros) = 5, 'recarga duplicou ou não inseriu';
   raise notice 'OK recarga protege edições';
 end $$;
+-- 6) Editor não importa; admin importa pelo app sem "sujar" o histórico nem marcar a ficha como editada.
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+do $$ begin
+  begin perform public.carga_membros('{"membros":[],"funcoes":[],"historico":[]}'); raise exception 'editor importou';
+  exception when raise_exception then if sqlerrm not like 'Somente o administrador%' then raise; end if; end;
+  begin perform public.ligar_congregacao('SEM TEMPLO', (select id from congregacoes where nome = 'Betânia')); raise exception 'editor fez triagem';
+  exception when raise_exception then if sqlerrm not like 'Somente o administrador%' then raise; end if; end;
+  assert (public.resumo_membros() ->> 'total')::int = 2, 'resumo do editor deveria contar só a área dele';
+  raise notice 'OK editor não importa nem faz triagem';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ declare antes int; begin
+  antes := (select count(*) from membros_alteracoes);
+  perform public.carga_membros($j${"membros": [
+    {"codigo": 105, "nome": "Importada Pelo Admin", "tipo": "MEMBRO", "situacao": "ATIVO", "congregacao_origem": "NOME ANTIGO", "revisar": ["congregacao_nao_reconhecida"]},
+    {"codigo": 106, "nome": "Outra Do Nome Antigo", "tipo": "MEMBRO", "situacao": "ATIVO", "congregacao_origem": "NOME ANTIGO", "revisar": ["congregacao_nao_reconhecida"]}],
+    "funcoes": [{"codigo": 105, "funcao": "AUXILIAR", "inicio": "2001-01-01"}], "historico": []}$j$::jsonb);
+  assert (select count(*) from membros_alteracoes) = antes, 'carga do admin gerou histórico de mudanças';
+  assert (select atualizado_por is null from membros where codigo = 105), 'carga do admin marcou a ficha como editada';
+  assert (select count(*) from membros_funcoes where codigo = 105) = 1, 'carga do admin não gravou a função';
+  -- triagem: liga o nome antigo à Betânia
+  assert public.ligar_congregacao('NOME ANTIGO', (select id from congregacoes where nome = 'Betânia')) = 2, 'triagem não ligou as 2 fichas';
+  assert (select count(*) from membros where codigo in (105, 106) and congregacao_id is not null and revisar = '{}') = 2, 'triagem não limpou a pendência';
+  assert (select count(*) from membros_historico where codigo = 105 and tipo = 'TRANSFERÊNCIA') = 0, 'triagem virou transferência';
+  -- recarga mantém a ligação feita na triagem
+  perform public.carga_membros($j${"membros": [
+    {"codigo": 106, "nome": "Outra Do Nome Antigo", "tipo": "MEMBRO", "situacao": "ATIVO", "congregacao_origem": "NOME ANTIGO", "revisar": ["congregacao_nao_reconhecida"]}],
+    "funcoes": [], "historico": []}$j$::jsonb);
+  assert (select congregacao_id is not null and revisar = '{}' from membros where codigo = 106), 'recarga desfez a triagem';
+  assert (public.resumo_membros() ->> 'total')::int = 7, 'resumo do admin errado';
+  assert (public.resumo_membros() -> 'pendencias' ->> 'situacao_desconhecida') is null, 'pendência resolvida ainda contada';
+  raise notice 'OK importação pelo admin e triagem';
+end $$;
+reset role;
 \echo MEMBROS: TODOS OS TESTES PASSARAM

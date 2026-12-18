@@ -104,7 +104,7 @@
   // ================= LOGIN =================
   let modoLogin = 'entrar';
   function mostrarTela(id) {
-    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-usuarios', '#app'].forEach((t) => { $(t).hidden = t !== id; });
+    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-usuarios', '#tela-membros', '#app'].forEach((t) => { $(t).hidden = t !== id; });
   }
   $$('.abas-login button').forEach((b) => b.addEventListener('click', () => {
     modoLogin = b.dataset.modo;
@@ -1366,18 +1366,25 @@
     if (rr && rr.atrasadas) itens.unshift(['#b23a2a', `${rr.atrasadas} ${rr.atrasadas === 1 ? 'área com Relatório Espiritual atrasado' : 'áreas com Relatório Espiritual atrasado'}`, 'Cobrar', '#relatorio']);
     if (rr && rr.conferir) itens.splice(rr.atrasadas ? 1 : 0, 0, ['#D4A72C', `${rr.conferir} ${rr.conferir === 1 ? 'lançamento' : 'lançamentos'} do Relatório Espiritual para conferir`, 'Conferir', '#relatorio']);
     if (relAtual && !temConferencia()) itens.push(['#E07A47', 'Relatório Espiritual: nenhuma conferência importada este ano', 'Importar', '#relatorio']);
+    const podeMembros = Dados.modo === 'nuvem' && ['admin', 'editor'].includes(papel());
+    const rm = podeMembros ? Membros.resumo() : null;
+    if (rm && ehAdmin()) {
+      if (!rm.total) itens.push(['#8FA68F', 'Base de membros ainda não importada do Selfmaster', 'Importar', '#membros/triagem']);
+      else if (rm.revisar) itens.push(['#8FA68F', `${rm.revisar.toLocaleString('pt-BR')} fichas de membros para revisar`, 'Triagem', '#membros/triagem']);
+    }
     $('#ini-hoje').innerHTML = itens.length
       ? itens.map(([cor, txt, acao, rota]) => `<li><span class="ini-bola" style="background:${cor}"></span><span class="ini-txt">${esc(txt)}</span><a href="${rota}">${acao} ›</a></li>`).join('')
       : '<li class="ini-ok">✨ Tudo em dia por aqui.</li>';
 
     const cartoes = [
+      podeMembros && { k: 'membros', cor: '#8FA68F', titulo: 'Membros', rota: '#membros',
+        sub: rm && rm.total ? `<b>${rm.ativos.toLocaleString('pt-BR')}</b> ativos · ficha, histórico e funções` : 'Ficha, histórico e funções' },
       ehAdmin() ? { k: 'rel', cor: '#E07A47', titulo: 'Relatório Espiritual', rota: '#relatorio',
         sub: rr ? `<b>${rr.emDia} de ${rr.total}</b> áreas em dia${rr.atrasadas ? ` · <b>${rr.atrasadas}</b> com atraso` : ''}` : 'Entregas por área, atrasos e cobrança' }
         : null,
       { k: 'mapa', cor: '#2F6F6D', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
       ehAdmin() && Dados.modo === 'nuvem' && { k: 'usuarios', cor: '#59718A', titulo: 'Usuários',
         sub: pendentesCache ? `<b>${pendentesCache}</b> aguardando aprovação` : 'Aprovar e gerenciar acessos', rota: '#usuarios' },
-      { k: 'membros', cor: '#8FA68F', titulo: 'Membros', sub: 'Cadastro e transferências', breve: true },
       { k: 'crianca', cor: '#D4A72C', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
       { k: 'pend', cor: '#5B3A62', titulo: 'Pendências', sub: 'Envelopes, cartas e prazos', breve: true },
     ].filter(Boolean);
@@ -1407,9 +1414,11 @@
       mostrarTela('#tela-usuarios'); await desenharUsuarios();
     }
     else if (rota === 'relatorio') await abrirRelatorio();
+    else if (rota === 'membros' || rota.startsWith('membros/')) { mostrarTela('#tela-membros'); scrollTo(0, 0); await Membros.abrir(rota); }
     else {
       mostrarTela('#tela-inicio'); desenharInicio();
-      await Promise.all([contarPendentes(), carregarRelatorio(new Date().getFullYear()).catch(() => {})]);
+      await Promise.all([contarPendentes(), carregarRelatorio(new Date().getFullYear()).catch(() => {}),
+        Dados.modo === 'nuvem' && ['admin', 'editor'].includes(papel()) ? Membros.carregarResumo() : null]);
       desenharInicio();
     }
   }
@@ -1421,6 +1430,7 @@
     if (perfil.papel === 'pendente') { $('#pendente-email').textContent = perfil.email; mostrarTela('#tela-pendente'); return; }
     if (appAberto) { navegar(); return; }
     appAberto = true;
+    Membros.iniciar({ avisar, getCongregacoes: () => congregacoes, getAreas: () => areas, getPerfil: () => perfil, setorDaArea, COR_SETOR });
     const nome = perfil.nome || perfil.email;
     $('#ini-nome').textContent = nome;
     $('#ini-avatar').textContent = (Dados.modo === 'local' ? 'L' : (() => { const ps = nome.split(/\s+/).filter((p) => p && !/^(d[aeo]s?|e)$/i.test(p)); return (ps[0]?.[0] || '') + (ps.length > 1 ? ps[ps.length - 1][0] : ''); })()).toUpperCase();

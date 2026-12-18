@@ -1,0 +1,654 @@
+/* Cadastro de Membros – Distrito Icoaraci (sistema reserva do Selfmaster).
+ * Lista com busca e um único painel de filtros, ficha com abas (dados, igreja, histórico, funções, alterações),
+ * triagem e importação da base do Selfmaster feita no navegador do administrador.
+ * LGPD: os dados só existem no banco protegido (Supabase com RLS). Nada daqui grava arquivos nem vai para o GitHub.
+ */
+window.Membros = (() => {
+  'use strict';
+  let ctx = null;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (n) => Number(n || 0).toLocaleString('pt-BR');
+  const semAcento = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const chave = (s) => semAcento(s).toUpperCase().replace(/\s+/g, ' ').trim();
+  const tela = () => $('#tela-membros');
+
+  // ---------- Vocabulário ----------
+  const SITUACOES = ['ATIVO', 'AFASTADO', 'DISCIPLINADO', 'MUDANÇA', 'DECLARAÇÃO DE MUDANÇA', 'DESLIGADO', 'OBITO', 'DESCONHECIDO'];
+  const ROT_SIT = { ATIVO: 'Ativo', AFASTADO: 'Afastado', DISCIPLINADO: 'Disciplinado', 'MUDANÇA': 'Mudança',
+    'DECLARAÇÃO DE MUDANÇA': 'Declaração de mudança', DESLIGADO: 'Desligado', OBITO: 'Óbito', DESCONHECIDO: 'Desconhecido' };
+  const CLASSE_SIT = { ATIVO: 'ok', DESCONHECIDO: 'desc', OBITO: 'cinza', 'MUDANÇA': 'mud', 'DECLARAÇÃO DE MUDANÇA': 'mud' };
+  const FILTRO_SIT = [['ATIVO', 'Ativos'], ['', 'Todas as situações'], ['DESCONHECIDO', 'Desconhecido'], ['MUDANCA', 'Mudança'],
+    ['AFASTADOS', 'Afastados, disciplinados e desligados'], ['OBITO', 'Óbito']];
+  const CARGOS = ['AUXILIAR', 'DIÁCONO', 'PRESBÍTERO', 'EVANGELISTA LOCAL', 'EVANGELISTA', 'PASTOR', 'DIRIGENTE', 'MISSIONÁRIO(A)'];
+  const DEPTOS = ['HOMENS', 'MULHERES', 'JOVENS', 'ADOLESCENTES', 'CRIANÇAS', 'CASAIS', 'CIRCULO DE ORAÇÃO'];
+  const EVENTOS = ['CONVERSÃO', 'BATISMO NAS ÁGUAS', 'BATISMO NO ESPÍRITO SANTO', 'RECEBIMENTO', 'TRANSFERÊNCIA', 'SITUAÇÃO', 'DISCIPLINA', 'OUTRO'];
+  const PENDENCIAS = {
+    congregacao_nao_reconhecida: 'Congregação não reconhecida', situacao_desconhecida: 'Situação desconhecida',
+    nascimento_suspeito: 'Nascimento suspeito', batismo_antes_do_nascimento: 'Batismo antes do nascimento',
+    cpf_repetido: 'CPF repetido', cpf_invalido: 'CPF inválido', possivel_duplicado: 'Possível duplicado',
+  };
+  const DICA_PEND = {
+    congregacao_nao_reconhecida: 'O nome da congregação no Selfmaster não bate com nenhuma do distrito. Ligue na Triagem ou edite a ficha.',
+    situacao_desconhecida: 'O Selfmaster marcou DESCONHECIDO. Confirme se a pessoa ainda frequenta e ajuste a situação.',
+    nascimento_suspeito: 'Data de nascimento parece preenchida por padrão (ex.: 30/05/1901). Confira com a pessoa.',
+    batismo_antes_do_nascimento: 'A data do batismo é anterior ao nascimento. Uma das duas está errada.',
+    cpf_repetido: 'Outra ficha tem o mesmo CPF. Pode ser a mesma pessoa cadastrada duas vezes.',
+    cpf_invalido: 'O CPF do Selfmaster não tem 11 dígitos válidos e ficou em branco.',
+    possivel_duplicado: 'Há outra ficha com o mesmo nome e nascimento. Busque pelo nome para comparar os códigos.',
+  };
+  const S_N = [['', '—'], ['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino']];
+  const op = (lista) => [['', '—'], ...lista.map((v) => [v, v])];
+
+  // Campos da ficha: [campo, rótulo, tipo, opções]. A mesma lista desenha a leitura, o formulário e o log de alterações.
+  const GRUPOS = [
+    ['pessoal', 'Pessoal', [
+      ['nome', 'Nome completo', 'texto'], ['data_nascimento', 'Nascimento', 'data'], ['sexo', 'Sexo', 'sel', S_N],
+      ['estado_civil', 'Estado civil', 'sel', op(['SOLTEIRO(A)', 'CASADO(A)', 'VIUVO(A)', 'DIVORCIADO(A)'])],
+      ['tipo_sanguineo', 'Tipo sanguíneo', 'texto'], ['naturalidade', 'Naturalidade', 'texto'], ['uf', 'UF', 'texto'],
+      ['grau_instrucao', 'Grau de instrução', 'texto'], ['formacao', 'Formação', 'texto'], ['profissao', 'Profissão', 'texto']]],
+    ['documentos', 'Documentos', [
+      ['cpf', 'CPF', 'cpf'], ['rg', 'RG', 'texto'], ['titulo_eleitoral', 'Título de eleitor', 'texto'], ['zona', 'Zona', 'texto'], ['secao', 'Seção', 'texto']]],
+    ['endereco', 'Endereço e contato', [
+      ['endereco', 'Endereço', 'texto'], ['numero', 'Número', 'texto'], ['bairro', 'Bairro', 'texto'], ['cidade', 'Cidade', 'texto'],
+      ['cep', 'CEP', 'texto'], ['telefone', 'Telefone', 'texto'], ['whatsapp', 'WhatsApp', 'fone'], ['email', 'E-mail', 'texto']]],
+    ['familia', 'Família', [
+      ['mae', 'Mãe', 'texto'], ['pai', 'Pai', 'texto'], ['conjuge', 'Cônjuge', 'texto'], ['qtd_filhos', 'Filhos', 'numero']]],
+    ['igreja', 'Igreja', [
+      ['tipo', 'Tipo', 'sel', [['MEMBRO', 'Membro'], ['CONGREGADO', 'Congregado']]],
+      ['situacao', 'Situação', 'sel', SITUACOES.map((s) => [s, ROT_SIT[s]])],
+      ['congregacao_id', 'Congregação', 'cong'], ['cargo', 'Cargo atual', 'sel', op(CARGOS)], ['departamento', 'Departamento', 'sel', op(DEPTOS)],
+      ['registro', 'Registro', 'texto'], ['livro', 'Livro', 'texto'], ['pagina', 'Página', 'texto'],
+      ['dizimista', 'Dizimista', 'bool'], ['missoes', 'Missões', 'bool'], ['aluno_ebd', 'Aluno da EBD', 'bool'],
+      ['celulas', 'Células', 'bool'], ['ajuda_social', 'Precisa de ajuda social', 'bool']]],
+    ['entrada', 'Entrada e batismos', [
+      ['data_conversao', 'Conversão', 'data'], ['local_conversao', 'Local da conversão', 'texto'],
+      ['data_recebimento', 'Recebimento', 'data'], ['tipo_recebimento', 'Recebido por', 'sel', op(['BATISMO', 'ACLAMAÇÃO', 'CARTA DE MUDANÇA'])],
+      ['local_origem', 'Igreja de origem', 'texto'], ['data_batismo', 'Batismo nas águas', 'data'], ['local_batismo', 'Local do batismo', 'texto'],
+      ['data_batismo_es', 'Batismo no Espírito Santo', 'data'], ['local_batismo_es', 'Local (Espírito Santo)', 'texto']]],
+    ['convencao', 'Convenção', [
+      ['teologia', 'Curso de teologia', 'bool'], ['local_teologia', 'Onde estudou', 'texto'], ['probatorio', 'Em probatório', 'bool'],
+      ['probatorio_inicio', 'Probatório – início', 'data'], ['probatorio_fim', 'Probatório – fim', 'data'],
+      ['numero_comieadepa', 'Nº COMIEADEPA', 'texto'], ['numero_cgadb', 'Nº CGADB', 'texto']]],
+  ];
+  const CAMPO = Object.fromEntries(GRUPOS.flatMap(([, , cs]) => cs.map((c) => [c[0], c])));
+  const ROTULO_EXTRA = { revisar: 'Pendências', funcao: 'Função', 'ficha criada': 'Ficha criada', foto_arquivo: 'Foto' };
+  const rotulo = (campo) => CAMPO[campo]?.[1] || ROTULO_EXTRA[campo] || campo.replace(/_/g, ' ');
+
+  // ---------- Utilidades de data, congregação e pessoa ----------
+  const dataBR = (iso) => iso ? iso.slice(0, 10).split('-').reverse().join('/') : '';
+  const hojeISO = () => new Date().toISOString().slice(0, 10);
+  function idade(iso) {
+    if (!iso) return null;
+    const [a, m, d] = iso.split('-').map(Number), h = new Date();
+    return h.getFullYear() - a - ((h.getMonth() + 1 < m || (h.getMonth() + 1 === m && h.getDate() < d)) ? 1 : 0);
+  }
+  function anos(ini, fim) {
+    if (!ini) return '';
+    const n = idade(ini) - (fim ? idade(fim) : 0);
+    return n < 1 ? 'menos de 1 ano' : `${n} ${n === 1 ? 'ano' : 'anos'}`;
+  }
+  const congs = () => ctx.getCongregacoes();
+  const congPorId = (id) => congs().find((c) => c.id === id);
+  function iniciais(nome) {
+    const ps = String(nome || '').split(/\s+/).filter((p) => p && !/^(d[aeo]s?|e)$/i.test(p));
+    return ((ps[0]?.[0] || '') + (ps.length > 1 ? ps[ps.length - 1][0] : '')).toUpperCase();
+  }
+  const corDe = (m) => { const c = congPorId(m.congregacao_id); return c ? ctx.COR_SETOR[ctx.setorDaArea(c.area)] || '#8a857c' : '#b3ab9c'; };
+  function ondeTxt(m) {
+    const c = congPorId(m.congregacao_id);
+    if (!c) return `<span class="mb-sem">${m.congregacao_origem ? `${esc(m.congregacao_origem)} (Selfmaster)` : 'Sem congregação'}</span>`;
+    const s = ctx.setorDaArea(c.area);
+    return `${esc(c.nome)}<small>${esc(c.area || '')}${s ? ` · Setor ${s}` : ''}</small>`;
+  }
+  const etqSit = (s) => `<span class="mb-sit ${CLASSE_SIT[s] || 'alerta'}">${esc(ROT_SIT[s] || s)}</span>`;
+  const mascCPF = (c) => c ? `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**` : '';
+  const fmtCPF = (c) => c ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : '';
+  const ehAdmin = () => ctx.getPerfil()?.papel === 'admin';
+  // Congregações que o usuário pode atribuir a uma ficha (o editor só a área dele — regra também no banco).
+  function congsPermitidas() {
+    const p = ctx.getPerfil();
+    return congs().filter((c) => p.papel === 'admin' || c.area === p.area)
+      .sort((a, b) => String(a.area).localeCompare(String(b.area), 'pt-BR', { numeric: true }) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  function opcoesCong(sel, vazio = 'Sem congregação') {
+    const grupos = new Map();
+    for (const c of congsPermitidas()) { if (!grupos.has(c.area || '—')) grupos.set(c.area || '—', []); grupos.get(c.area || '—').push(c); }
+    return `<option value="">${esc(vazio)}</option>` + [...grupos].map(([a, cs]) => `<optgroup label="${esc(a)}">${
+      cs.map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</optgroup>`).join('');
+  }
+
+  // ================= LISTA =================
+  const PADRAO = { situacao: 'ATIVO' };
+  const est = { q: '', f: { ...PADRAO }, pagina: 0, porPagina: 50, resumo: null, filtrosAbertos: false, seq: 0 };
+  const nFiltros = () => Object.entries(est.f).filter(([k, v]) => v && v !== PADRAO[k]).length + (est.f.situacao !== PADRAO.situacao && !est.f.situacao ? 1 : 0);
+
+  async function carregarResumo() {
+    try { est.resumo = await Dados.resumoMembros(); } catch { est.resumo = null; }
+    return est.resumo;
+  }
+
+  function desenharLista() {
+    const adm = ehAdmin(), r = est.resumo;
+    tela().innerHTML = `
+      <header class="rel-topo">
+        <a href="#inicio" class="voltar-inicio">← Início</a><h1>Membros</h1><span class="rel-esp"></span>
+        ${adm ? `<a class="mb-botao" href="#membros/triagem" id="mb-ir-triagem">Triagem${r && r.revisar ? ` <span class="mb-badge">${num(r.revisar)}</span>` : ''}</a>` : ''}
+        <button class="primario" id="mb-nova" title="Nova ficha">+ Nova<span class="mb-so-pc"> ficha</span></button>
+      </header>
+      <main class="mb-conteudo">
+        <div class="mb-busca">
+          <input type="search" id="mb-q" placeholder="Buscar por nome, código, CPF, telefone ou nome da mãe" autocomplete="off" value="${esc(est.q)}">
+          <button id="mb-filtros-btn" aria-expanded="${est.filtrosAbertos}">☰ Filtros <span class="mb-badge" id="mb-nfiltros"></span></button>
+        </div>
+        <div class="mb-filtros" id="mb-filtros" ${est.filtrosAbertos ? '' : 'hidden'}></div>
+        <p class="mb-resumo" id="mb-resumo"></p>
+        <div id="mb-lista" class="mb-lista"></div>
+        <div id="mb-pag" class="mb-pag"></div>
+      </main>`;
+    desenharFiltros();
+    let t;
+    $('#mb-q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { est.q = e.target.value; est.pagina = 0; buscar(); }, 300); });
+    $('#mb-filtros-btn').onclick = () => {
+      est.filtrosAbertos = !est.filtrosAbertos; $('#mb-filtros').hidden = !est.filtrosAbertos;
+      $('#mb-filtros-btn').setAttribute('aria-expanded', est.filtrosAbertos);
+    };
+    $('#mb-nova').onclick = () => editarFicha(null);
+    buscar();
+  }
+
+  // Todos os filtros num só lugar.
+  function desenharFiltros() {
+    const f = est.f, adm = ehAdmin(), perfil = ctx.getPerfil();
+    const areasLista = ctx.getAreas().filter((a) => !f.setor || String(ctx.setorDaArea(a.nome)) === String(f.setor));
+    const congsLista = congs().filter((c) => (adm || c.area === perfil.area) && (!f.area || c.area === f.area)
+      && (!f.setor || String(ctx.setorDaArea(c.area)) === String(f.setor))).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const sel = (id, rot, ops, v) => `<label>${rot}<select data-f="${id}">${ops.map(([k, t]) => `<option value="${esc(k)}"${String(v ?? '') === String(k) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+    $('#mb-filtros').innerHTML = `
+      <div class="mb-filtros-grade">
+        ${sel('situacao', 'Situação', FILTRO_SIT, f.situacao)}
+        ${sel('tipo', 'Tipo', [['', 'Membros e congregados'], ['MEMBRO', 'Só membros'], ['CONGREGADO', 'Só congregados']], f.tipo)}
+        ${adm ? sel('setor', 'Setor', [['', 'Todos os setores'], ...[1, 2, 3, 4, 5].map((s) => [s, `Setor ${s}`])], f.setor) : ''}
+        ${adm ? sel('area', 'Área', [['', 'Todas as áreas'], ...areasLista.map((a) => [a.nome, a.nome])], f.area) : ''}
+        ${sel('cong', 'Congregação', [['', adm ? 'Todas' : `Todas da ${perfil.area || 'área'}`], ...(adm ? [['__sem', 'Sem congregação (triagem)']] : []), ...congsLista.map((c) => [c.id, c.nome])], f.cong)}
+        ${sel('cargo', 'Cargo', [['', 'Qualquer'], ...CARGOS.map((c) => [c, c])], f.cargo)}
+        ${sel('departamento', 'Departamento', [['', 'Qualquer'], ...DEPTOS.map((c) => [c, c])], f.departamento)}
+        ${sel('revisar', 'Pendência', [['', 'Qualquer'], ...Object.entries(PENDENCIAS)], f.revisar)}
+      </div>
+      <div class="mb-filtros-acoes"><button type="button" id="mb-limpar">Limpar filtros</button></div>`;
+    $$('#mb-filtros select').forEach((s) => s.addEventListener('change', () => {
+      f[s.dataset.f] = s.value;
+      if (s.dataset.f === 'setor') { f.area = ''; f.cong = ''; }
+      if (s.dataset.f === 'area') f.cong = '';
+      est.pagina = 0; desenharFiltros(); buscar();
+    }));
+    $('#mb-limpar').onclick = () => { est.f = { ...PADRAO }; est.pagina = 0; desenharFiltros(); buscar(); };
+    const n = nFiltros();
+    $('#mb-nfiltros').textContent = n || ''; $('#mb-nfiltros').hidden = !n;
+  }
+
+  // Converte os filtros da tela no formato de Dados.membrosBuscar.
+  function filtrosConsulta() {
+    const f = est.f, q = { situacao: f.situacao, tipo: f.tipo, cargo: f.cargo, departamento: f.departamento, revisar: f.revisar };
+    if (f.cong === '__sem') q.semCongregacao = true;
+    else if (f.cong) q.congregacoes = [f.cong];
+    else if (f.area || f.setor) q.congregacoes = congs().filter((c) => (!f.area || c.area === f.area)
+      && (!f.setor || String(ctx.setorDaArea(c.area)) === String(f.setor))).map((c) => c.id);
+    if (q.congregacoes && !q.congregacoes.length) q.congregacoes = ['00000000-0000-0000-0000-000000000000'];
+    return q;
+  }
+
+  async function buscar() {
+    const meu = ++est.seq;
+    $('#mb-lista').innerHTML = '<p class="mb-carregando">Carregando…</p>';
+    try {
+      const { linhas, total } = await Dados.membrosBuscar({ q: est.q, f: filtrosConsulta(), pagina: est.pagina, porPagina: est.porPagina });
+      if (meu !== est.seq || !$('#mb-lista')) return;
+      desenharLinhas(linhas, total);
+    } catch (e) {
+      if (meu === est.seq && $('#mb-lista')) $('#mb-lista').innerHTML = `<p class="msg erro">${esc(e.message)}</p>`;
+    }
+  }
+
+  function desenharLinhas(linhas, total) {
+    const r = est.resumo, n = nFiltros();
+    const sit = FILTRO_SIT.find(([k]) => k === (est.f.situacao || ''))?.[1].toLowerCase() || '';
+    $('#mb-resumo').innerHTML = `<b>${num(total)}</b> ${total === 1 ? 'ficha' : 'fichas'}${est.f.situacao ? ` · ${esc(sit)}` : ''}${est.q ? ` para “${esc(est.q)}”` : ''}`
+      + (r && !est.q && !n ? ` <span class="mb-resumo-2">· ${num(r.membros_ativos)} membros e ${num(r.congregados_ativos)} congregados ativos</span>` : '')
+      + (n ? ` · <a href="#" id="mb-limpar-2">limpar filtros</a>` : '');
+    const l2 = $('#mb-limpar-2'); if (l2) l2.onclick = (e) => { e.preventDefault(); est.f = { ...PADRAO }; est.pagina = 0; desenharFiltros(); buscar(); };
+    if (!linhas.length) {
+      $('#mb-lista').innerHTML = r && !r.total && ehAdmin()
+        ? '<div class="mb-vazio"><p>A base de membros ainda não foi importada.</p><a class="mb-botao primario" href="#membros/triagem">Importar base do Selfmaster</a></div>'
+        : '<div class="mb-vazio"><p>Nenhuma ficha encontrada.</p></div>';
+      $('#mb-pag').innerHTML = ''; return;
+    }
+    $('#mb-lista').innerHTML = `<div class="mb-cab-lista"><span>Nome</span><span>Congregação</span><span>Situação</span><span>Cargo</span><span>Idade</span></div>`
+      + linhas.map((m) => {
+        const i = idade(m.data_nascimento);
+        return `<a class="mb-linha" href="#membros/${m.codigo}">
+          <span class="mb-pessoa"><span class="mb-av" style="background:${corDe(m)}">${esc(iniciais(m.nome))}</span>
+            <span><b>${esc(m.nome)}</b><small>#${m.codigo} · ${m.tipo === 'CONGREGADO' ? 'Congregado' : 'Membro'}</small></span></span>
+          <span class="mb-onde">${ondeTxt(m)}</span>
+          <span>${etqSit(m.situacao)}</span>
+          <span class="mb-cargo">${esc(m.cargo ? m.cargo.charAt(0) + m.cargo.slice(1).toLowerCase() : '')}</span>
+          <span class="mb-idade">${i != null ? `${i} anos` : ''}${m.revisar?.length ? ` <span class="mb-flag" title="${esc(m.revisar.map((x) => PENDENCIAS[x] || x).join(', '))}">⚑</span>` : ''}</span>
+        </a>`;
+      }).join('');
+    const paginas = Math.ceil(total / est.porPagina);
+    $('#mb-pag').innerHTML = paginas > 1 ? `<button id="mb-ant" ${est.pagina ? '' : 'disabled'}>‹ Anterior</button>
+      <span>Página ${est.pagina + 1} de ${num(paginas)}</span><button id="mb-prox" ${est.pagina + 1 < paginas ? '' : 'disabled'}>Próxima ›</button>` : '';
+    if (paginas > 1) {
+      $('#mb-ant').onclick = () => { est.pagina--; buscar(); scrollTo(0, 0); };
+      $('#mb-prox').onclick = () => { est.pagina++; buscar(); scrollTo(0, 0); };
+    }
+  }
+
+  // ================= FICHA =================
+  let ficha = null, detalhes = null, abaFicha = 'dados';
+
+  async function abrirFicha(codigo) {
+    tela().innerHTML = `<header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a></header><main class="mb-conteudo"><p class="mb-carregando">Carregando…</p></main>`;
+    try {
+      const [m, d] = await Promise.all([Dados.membro(codigo), Dados.membroDetalhes(codigo)]);
+      if (!m) { $('main', tela()).innerHTML = '<div class="mb-vazio"><p>Ficha não encontrada ou fora da sua área.</p></div>'; return; }
+      if (ficha?.codigo !== m.codigo) abaFicha = 'dados';
+      ficha = m; detalhes = d; desenharFicha();
+    } catch (e) { $('main', tela()).innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; }
+  }
+
+  function valorLeitura(c, v, m) {
+    const [campo, , tipo] = c;
+    if (tipo === 'bool') return v ? 'Sim' : 'Não';
+    if (v == null || v === '') return '';
+    if (tipo === 'data') { const i = campo === 'data_nascimento' ? idade(v) : null; return `${dataBR(v)}${i != null ? ` <small>(${i} anos)</small>` : ''}`; }
+    if (tipo === 'cpf') return `<span id="mb-cpf">${mascCPF(v)}</span> <button type="button" class="mb-link" id="mb-cpf-ver">mostrar</button>`;
+    if (tipo === 'fone') { const d = String(v).replace(/\D/g, ''); return `${esc(v)}${d.length >= 10 ? ` <a class="mb-zap" href="https://wa.me/${d.length <= 11 ? '55' : ''}${d}" target="_blank" rel="noopener">WhatsApp</a>` : ''}`; }
+    if (tipo === 'sel') return esc((c[3].find(([k]) => k === v) || [v, v])[1]);
+    if (tipo === 'cong') return ondeTxt(m);
+    return esc(v);
+  }
+  function grupoLeitura(id) {
+    const [, titulo, cs] = GRUPOS.find((g) => g[0] === id);
+    const linhas = cs.filter(([campo]) => campo !== 'nome').map((c) => {
+      const v = valorLeitura(c, ficha[c[0]], ficha);
+      return `<div class="mb-campo${v ? '' : ' vazio'}"><dt>${esc(c[1])}</dt><dd>${v || '—'}</dd></div>`;
+    }).join('');
+    return `<section class="mb-grupo"><h3>${esc(titulo)}</h3><dl>${linhas}</dl></section>`;
+  }
+
+  function desenharFicha() {
+    const m = ficha;
+    const ult = detalhes.alteracoes[0];
+    const funcAtual = detalhes.funcoes.filter((f) => !f.fim).map((f) => f.funcao).pop() || m.cargo;
+    const abas = [['dados', 'Dados'], ['igreja', 'Igreja'], ['historico', `Histórico na igreja (${detalhes.historico.length})`],
+      ['funcoes', `Funções (${detalhes.funcoes.length})`], ['alteracoes', `Alterações (${detalhes.alteracoes.length})`]];
+    tela().innerHTML = `
+      <header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a><span class="rel-esp"></span>
+        <button class="primario" id="mb-editar">Editar ficha</button></header>
+      <main class="mb-conteudo">
+        <section class="mb-topo-ficha">
+          <span class="mb-av grande" style="background:${corDe(m)}">${esc(iniciais(m.nome))}</span>
+          <div class="mb-topo-txt">
+            <h1>${esc(m.nome)}</h1>
+            <p class="mb-chips"><span class="mb-cod" title="O código nunca muda e nunca é reaproveitado">🔒 Código ${m.codigo}</span>
+              <span class="mb-chip">${m.tipo === 'CONGREGADO' ? 'Congregado' : 'Membro'}</span>${etqSit(m.situacao)}
+              ${funcAtual ? `<span class="mb-chip">${esc(funcAtual)}</span>` : ''}</p>
+            <p class="mb-onde-ficha">${ondeTxt(m)}</p>
+            <p class="dica">${ult ? `Última alteração em ${dataBR(ult.em)} por ${esc(ult.usuario_nome || 'usuário')}` : 'Sem alterações feitas no app'}
+              ${m.selfmaster_atualizacao ? ` · Selfmaster: atualizada em ${dataBR(m.selfmaster_atualizacao)}` : ''}</p>
+          </div>
+        </section>
+        ${m.revisar?.length ? `<section class="mb-pendencias"><h3>⚑ Para revisar</h3>${m.revisar.map((p) => `
+          <div class="mb-pend"><div><b>${esc(PENDENCIAS[p] || p)}</b><small>${esc(DICA_PEND[p] || '')}</small></div>
+          <button type="button" data-resolver="${esc(p)}">Resolvido</button></div>`).join('')}</section>` : ''}
+        <nav class="mb-abas" role="tablist">${abas.map(([k, t]) => `<button role="tab" data-aba="${k}" class="${k === abaFicha ? 'ativa' : ''}">${t}</button>`).join('')}</nav>
+        <div id="mb-aba"></div>
+      </main>`;
+    $('#mb-editar').onclick = () => editarFicha(ficha);
+    $$('[data-aba]', tela()).forEach((b) => { b.onclick = () => { abaFicha = b.dataset.aba; $$('[data-aba]', tela()).forEach((x) => x.classList.toggle('ativa', x === b)); desenharAba(); }; });
+    $$('[data-resolver]', tela()).forEach((b) => { b.onclick = () => resolverPendencia(b.dataset.resolver); });
+    desenharAba();
+  }
+
+  function desenharAba() {
+    const alvo = $('#mb-aba');
+    if (abaFicha === 'dados') alvo.innerHTML = `<div class="mb-grupos">${['pessoal', 'documentos', 'endereco', 'familia'].map(grupoLeitura).join('')}</div>`;
+    else if (abaFicha === 'igreja') alvo.innerHTML = `<div class="mb-grupos">${['igreja', 'entrada', 'convencao'].map(grupoLeitura).join('')}</div>`;
+    else if (abaFicha === 'historico') alvo.innerHTML = abaHistorico();
+    else if (abaFicha === 'funcoes') alvo.innerHTML = abaFuncoes();
+    else alvo.innerHTML = abaAlteracoes();
+    const cpfBtn = $('#mb-cpf-ver');
+    if (cpfBtn) cpfBtn.onclick = () => { const s = $('#mb-cpf'), aberto = cpfBtn.textContent === 'ocultar';
+      s.textContent = aberto ? mascCPF(ficha.cpf) : fmtCPF(ficha.cpf); cpfBtn.textContent = aberto ? 'mostrar' : 'ocultar'; };
+    const novoEv = $('#mb-ev-form');
+    if (novoEv) novoEv.onsubmit = salvarEvento;
+    const btnEv = $('#mb-ev-abrir');
+    if (btnEv) btnEv.onclick = () => { novoEv.hidden = false; btnEv.hidden = true; $('[name=data]', novoEv).focus(); };
+    const btnFn = $('#mb-fn-nova');
+    if (btnFn) btnFn.onclick = () => editarFuncao(null);
+    $$('[data-fn]', alvo).forEach((b) => { b.onclick = () => editarFuncao(detalhes.funcoes.find((f) => String(f.id) === b.dataset.fn), b.dataset.acao); });
+  }
+
+  function abaHistorico() {
+    const evs = [...detalhes.historico].sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')) || String(b.criado_em).localeCompare(String(a.criado_em)));
+    return `<div class="mb-aba-topo"><p class="dica">Conversão, batismos e recebimento vêm do Selfmaster. Transferências e mudanças de situação entram sozinhas quando a ficha é editada.</p>
+        <button id="mb-ev-abrir">+ Registrar evento</button></div>
+      <form id="mb-ev-form" class="mb-form-inline" hidden>
+        <label>Data<input type="date" name="data" max="${hojeISO()}"></label>
+        <label>Evento<select name="tipo">${EVENTOS.map((t) => `<option>${t}</option>`).join('')}</select></label>
+        <label>Local<input name="local" maxlength="120"></label>
+        <label class="largo">Descrição<input name="descricao" maxlength="300"></label>
+        <button class="primario" type="submit">Salvar evento</button>
+      </form>
+      ${evs.length ? `<ol class="mb-linha-tempo">${evs.map((e) => `<li><span class="mb-lt-data">${e.data ? dataBR(e.data) : 'sem data'}</span>
+          <div><b>${esc(e.tipo.charAt(0) + e.tipo.slice(1).toLowerCase())}</b>${e.local ? ` · ${esc(e.local)}` : ''}
+          ${e.descricao ? `<p>${esc(e.descricao)}</p>` : ''}<small>${e.origem === 'selfmaster' ? 'Selfmaster' : `App · ${dataBR(e.criado_em)}`}</small></div></li>`).join('')}</ol>`
+        : '<div class="mb-vazio"><p>Nenhum evento registrado.</p></div>'}`;
+  }
+
+  function abaFuncoes() {
+    const fs = [...detalhes.funcoes].sort((a, b) => String(a.inicio || '').localeCompare(String(b.inicio || '')));
+    return `<div class="mb-aba-topo"><p class="dica">Cada função com início e fim. Para promover, encerre a função atual e adicione a nova.</p>
+        <button id="mb-fn-nova">+ Função</button></div>
+      ${fs.length ? `<ul class="mb-funcoes">${fs.map((f) => `<li class="${f.fim ? '' : 'atual'}">
+          <div><b>${esc(f.funcao)}</b>${f.fim ? '' : ' <span class="mb-sit ok">atual</span>'}
+            <small>${f.inicio ? dataBR(f.inicio) : 'início não informado'} → ${f.fim ? dataBR(f.fim) : 'hoje'}${f.inicio ? ` · ${anos(f.inicio, f.fim)}` : ''}
+            · ${f.origem === 'selfmaster' ? 'Selfmaster' : 'App'}</small>${f.observacao ? `<p>${esc(f.observacao)}</p>` : ''}</div>
+          <span class="mb-fn-acoes">${f.fim ? '' : `<button data-fn="${f.id}" data-acao="encerrar">Encerrar</button>`}<button data-fn="${f.id}">Editar</button></span>
+        </li>`).join('')}</ul>` : '<div class="mb-vazio"><p>Nenhuma função registrada.</p></div>'}`;
+  }
+
+  function abaAlteracoes() {
+    const fmt = (campo, v) => {
+      if (v == null || v === '') return '<i>vazio</i>';
+      if (campo === 'congregacao_id') return esc(congPorId(v)?.nome || v);
+      if (CAMPO[campo]?.[2] === 'data') return dataBR(v);
+      if (CAMPO[campo]?.[2] === 'bool') return v === 'true' ? 'Sim' : 'Não';
+      if (campo === 'cpf') return mascCPF(v);
+      return esc(v);
+    };
+    const as = detalhes.alteracoes;
+    return as.length ? `<p class="dica">Cada mudança feita no app fica registrada aqui, com quem fez e quando. A importação do Selfmaster não aparece como alteração.</p>
+      <div class="mb-tabela-rolagem"><table class="mb-tabela"><thead><tr><th>Quando</th><th>Quem</th><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
+      ${as.map((a) => `<tr><td>${new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td><td>${esc(a.usuario_nome || '—')}</td>
+        <td>${esc(rotulo(a.campo))}</td><td>${fmt(a.campo, a.antes)}</td><td>${fmt(a.campo, a.depois)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="mb-vazio"><p>Nenhuma alteração feita no app até agora.</p></div>';
+  }
+
+  async function recarregarFicha() { await abrirFicha(ficha.codigo); }
+
+  async function resolverPendencia(p) {
+    try {
+      await Dados.salvarMembro({ revisar: ficha.revisar.filter((x) => x !== p) }, ficha.codigo);
+      ctx.avisar('Pendência marcada como resolvida.'); await recarregarFicha();
+    } catch (e) { ctx.avisar(e.message, 'erro'); }
+  }
+
+  async function salvarEvento(e) {
+    e.preventDefault();
+    const f = e.target, v = (n) => f.elements[n].value.trim() || null;
+    try {
+      await Dados.adicionarEvento({ codigo: ficha.codigo, data: v('data'), tipo: v('tipo'), local: v('local'), descricao: v('descricao'), origem: 'app' });
+      ctx.avisar('Evento registrado.'); abaFicha = 'historico'; await recarregarFicha();
+    } catch (err) { ctx.avisar(err.message, 'erro'); }
+  }
+
+  // ---------- Diálogos ----------
+  function dialogo(html) {
+    let d = $('#mb-dlg');
+    if (!d) { d = document.createElement('dialog'); d.id = 'mb-dlg'; document.body.appendChild(d); }
+    d.className = ''; d.innerHTML = html; d.showModal();
+    $$('[data-fechar]', d).forEach((b) => { b.onclick = () => d.close(); });
+    return d;
+  }
+
+  function campoForm(c, v) {
+    const [campo, rot, tipo, ops] = c, nome = `name="${campo}"`;
+    if (tipo === 'bool') return `<label class="check"><input type="checkbox" ${nome}${v ? ' checked' : ''}> ${esc(rot)}</label>`;
+    let ctl;
+    if (tipo === 'sel') ctl = `<select ${nome}>${ops.map(([k, t]) => `<option value="${esc(k)}"${(v ?? '') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}${
+      v && !ops.some(([k]) => k === v) ? `<option selected value="${esc(v)}">${esc(v)}</option>` : ''}</select>`;
+    else if (tipo === 'cong') ctl = `<select ${nome}>${opcoesCong(v, ehAdmin() ? 'Sem congregação' : 'Escolha a congregação')}</select>`;
+    else if (tipo === 'data') ctl = `<input type="date" ${nome} value="${esc(v || '')}" max="${hojeISO()}" min="1880-01-01">`;
+    else if (tipo === 'numero') ctl = `<input type="number" ${nome} min="0" max="40" value="${esc(v ?? '')}">`;
+    else if (tipo === 'cpf') ctl = `<input ${nome} inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${esc(fmtCPF(v || ''))}">`;
+    else ctl = `<input ${nome} value="${esc(v ?? '')}"${campo === 'nome' ? ' required minlength="2"' : ''}${campo === 'email' ? ' type="email"' : ''}>`;
+    return `<label class="${campo === 'nome' || campo === 'endereco' || campo === 'congregacao_id' ? 'largo' : ''}">${esc(rot)}${ctl}</label>`;
+  }
+
+  function editarFicha(m) {
+    const nova = !m, base = m || { tipo: 'MEMBRO', situacao: 'ATIVO', congregacao_id: ehAdmin() ? null : congsPermitidas()[0]?.id };
+    const d = dialogo(`<form method="dialog" class="mb-dlg-form">
+      <h2>${nova ? 'Nova ficha' : `Editar ficha <small>🔒 Código ${m.codigo}</small>`}</h2>
+      ${nova ? '<p class="dica">O código é gerado automaticamente (a partir de 23357) e nunca muda.</p>' : ''}
+      ${GRUPOS.map(([, titulo, cs]) => `<fieldset><legend>${esc(titulo)}</legend><div class="mb-dlg-grade">${cs.map((c) => campoForm(c, base[c[0]])).join('')}</div></fieldset>`).join('')}
+      <p class="msg" id="mb-dlg-msg"></p>
+      <div class="mb-dlg-acoes"><button type="button" data-fechar>Cancelar</button><button type="submit" class="primario">${nova ? 'Criar ficha' : 'Salvar'}</button></div>
+    </form>`);
+    d.classList.add('mb-dlg-grande');
+    $('form', d).onsubmit = async (e) => {
+      e.preventDefault();
+      const fm = e.target, msg = $('#mb-dlg-msg', d);
+      const campos = {};
+      for (const [, , cs] of GRUPOS) for (const [campo, , tipo] of cs) {
+        const el = fm.elements[campo];
+        let v = tipo === 'bool' ? el.checked : el.value.trim();
+        if (tipo !== 'bool' && v === '') v = null;
+        if (tipo === 'numero' && v != null) v = Number(v);
+        if (tipo === 'cpf' && v != null) { v = v.replace(/\D/g, ''); if (v.length !== 11) { msg.className = 'msg erro'; msg.textContent = 'O CPF precisa ter 11 dígitos.'; return; } }
+        if (tipo === 'texto' && v != null) v = v.replace(/\s+/g, ' ');
+        if (nova ? (v != null && v !== false) : (v ?? null) !== (base[campo] ?? (tipo === 'bool' ? false : null))) campos[campo] = v;
+      }
+      if (nova) { campos.tipo ||= 'MEMBRO'; campos.situacao ||= 'ATIVO'; }
+      if (!nova && !Object.keys(campos).length) { d.close(); return; }
+      if (!ehAdmin() && !campos.congregacao_id && nova) { msg.className = 'msg erro'; msg.textContent = 'Escolha a congregação.'; return; }
+      $('button[type=submit]', d).disabled = true;
+      try {
+        const salvo = await Dados.salvarMembro(campos, nova ? null : m.codigo);
+        d.close(); ctx.avisar(nova ? `Ficha criada com o código ${salvo.codigo}.` : 'Ficha salva.');
+        est.resumo = null;
+        if (nova) location.hash = `#membros/${salvo.codigo}`; else await recarregarFicha();
+      } catch (err) { msg.className = 'msg erro'; msg.textContent = err.message; $('button[type=submit]', d).disabled = false; }
+    };
+  }
+
+  function editarFuncao(f, acao) {
+    const enc = acao === 'encerrar';
+    const d = dialogo(`<form method="dialog">
+      <h2>${enc ? `Encerrar função` : f ? 'Editar função' : 'Nova função'}</h2>
+      ${enc ? `<p><b>${esc(f.funcao)}</b> desde ${f.inicio ? dataBR(f.inicio) : '—'}</p>` : `<label>Função<select name="funcao">${CARGOS.map((c) => `<option${f?.funcao === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label>Início<input type="date" name="inicio" value="${esc(f?.inicio || '')}" max="${hojeISO()}"></label>`}
+      <label>${enc ? 'Data do encerramento' : 'Fim (deixe em branco se é a função atual)'}<input type="date" name="fim" value="${esc(f?.fim || (enc ? hojeISO() : ''))}" max="${hojeISO()}"${enc ? ' required' : ''}></label>
+      <label>Observação<input name="observacao" maxlength="300" value="${esc(f?.observacao || '')}"></label>
+      <p class="msg" id="mb-fn-msg"></p>
+      <div class="mb-dlg-acoes"><button type="button" data-fechar>Cancelar</button><button type="submit" class="primario">Salvar</button></div>
+    </form>`);
+    $('form', d).onsubmit = async (e) => {
+      e.preventDefault();
+      const el = e.target.elements, v = (n) => el[n] ? (el[n].value.trim() || null) : undefined;
+      // Ao mexer numa função vinda do Selfmaster ela passa a ser do app, para a reimportação não desfazer a mudança.
+      const dados = { codigo: ficha.codigo, funcao: v('funcao') ?? f.funcao, inicio: v('inicio') === undefined ? f.inicio : v('inicio'),
+        fim: v('fim'), observacao: v('observacao'), origem: 'app' };
+      if (f) dados.id = f.id;
+      if (dados.fim && dados.inicio && dados.fim < dados.inicio) { $('#mb-fn-msg', d).className = 'msg erro'; $('#mb-fn-msg', d).textContent = 'O fim não pode ser antes do início.'; return; }
+      try { await Dados.salvarFuncao(dados); d.close(); ctx.avisar('Função salva.'); abaFicha = 'funcoes'; await recarregarFicha(); }
+      catch (err) { $('#mb-fn-msg', d).className = 'msg erro'; $('#mb-fn-msg', d).textContent = err.message; }
+    };
+  }
+
+  // ================= TRIAGEM E IMPORTAÇÃO (admin) =================
+  async function abrirTriagem() {
+    tela().innerHTML = `<header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a><h1>Triagem</h1></header>
+      <main class="mb-conteudo"><p class="mb-carregando">Carregando…</p></main>`;
+    const r = await carregarResumo() || { total: 0, pendencias: {}, nao_reconhecidas: [] };
+    const pend = Object.entries(r.pendencias || {}).sort((a, b) => b[1] - a[1]);
+    $('main', tela()).innerHTML = `
+      <section class="mb-cartao">
+        <h2>Importar base do Selfmaster</h2>
+        <p class="dica">Escolha o arquivo <b>membros_adi_consolidado.json</b>. Ele é lido aqui no seu aparelho e enviado direto para o banco protegido — não passa pelo GitHub.
+          Rodar de novo não duplica ninguém (o código é a chave) e <b>não sobrescreve fichas já editadas no app</b>.</p>
+        <label class="mb-arquivo"><input type="file" id="mb-arquivo" accept=".json,application/json"> <span>Escolher arquivo…</span></label>
+        <div id="mb-imp" hidden><div class="mb-progresso"><span id="mb-imp-barra"></span></div><p id="mb-imp-txt" class="dica"></p></div>
+        <p class="dica">${r.total ? `No banco agora: <b>${num(r.total)}</b> fichas, <b>${num(r.ativos)}</b> ativas.` : 'Nenhuma ficha no banco ainda.'}</p>
+      </section>
+      ${pend.length ? `<section class="mb-cartao"><h2>Pendências <small>${num(r.revisar)} fichas</small></h2>
+        <p class="dica">Nada é apagado: cada ficha fica marcada até alguém conferir. Toque numa pendência para ver as fichas.</p>
+        <div class="mb-pend-chips">${pend.map(([k, n]) => `<button data-pend="${esc(k)}"><b>${num(n)}</b> ${esc(PENDENCIAS[k] || k)}</button>`).join('')}</div></section>` : ''}
+      ${r.nao_reconhecidas?.length ? `<section class="mb-cartao"><h2>Congregações não reconhecidas</h2>
+        <p class="dica">Nomes que vieram do Selfmaster e não batem com as 95 congregações. Ligue cada nome à congregação certa: todas as fichas sem congregação com esse nome passam para ela (e as próximas importações também).
+          Deixe sem ligar o que não for congregação do distrito (ex.: SEM TEMPLO).</p>
+        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-tri"><thead><tr><th>No Selfmaster</th><th>Fichas</th><th>Ativos</th><th>Ligar a</th><th></th></tr></thead><tbody>
+        ${r.nao_reconhecidas.map((x, i) => `<tr class="${x.ativos ? '' : 'apagada'}"><td>${esc(x.origem)}</td><td>${num(x.fichas)}</td><td>${num(x.ativos)}</td>
+          <td><select data-lig="${i}">${opcoesCong(null, 'Escolha…')}</select></td><td><button data-ligar="${i}" disabled>Ligar</button></td></tr>`).join('')}
+        </tbody></table></div></section>` : ''}`;
+    $('#mb-arquivo').onchange = (e) => e.target.files[0] && importar(e.target.files[0]);
+    $$('[data-pend]').forEach((b) => { b.onclick = () => { est.f = { situacao: '', revisar: b.dataset.pend }; est.q = ''; est.pagina = 0; est.filtrosAbertos = true; location.hash = '#membros'; }; });
+    $$('[data-lig]').forEach((s) => { s.onchange = () => { $(`[data-ligar="${s.dataset.lig}"]`).disabled = !s.value; }; });
+    $$('[data-ligar]').forEach((b) => {
+      b.onclick = async () => {
+        const x = r.nao_reconhecidas[b.dataset.ligar], cid = $(`[data-lig="${b.dataset.ligar}"]`).value, c = congPorId(cid);
+        if (!confirm(`Ligar ${x.fichas} ficha(s) de “${x.origem}” à congregação ${c?.nome}?`)) return;
+        b.disabled = true;
+        try { const n = await Dados.ligarCongregacao(x.origem, cid); ctx.avisar(`${n} ficha(s) ligadas a ${c?.nome}.`); abrirTriagem(); }
+        catch (e) { ctx.avisar(e.message, 'erro'); b.disabled = false; }
+      };
+    });
+  }
+
+  // ---------- Normalização (mesmas regras de scripts/importar_membros.py) ----------
+  const texto = (v) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t || null; };
+  function data(v, hoje) {
+    const t = texto(v);
+    if (!t) return [null, false];
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+    if (!m) return [null, true];
+    const [, d, mes, a] = m.map(Number), dt = new Date(Date.UTC(a, mes - 1, d));
+    if (dt.getUTCFullYear() !== a || dt.getUTCMonth() !== mes - 1 || dt.getUTCDate() !== d) return [null, true];
+    const iso = `${m[3]}-${m[2]}-${m[1]}`;
+    if (a < 1880 || iso > hoje) return [null, true];
+    return [iso, false];
+  }
+  const sim = (v) => ['S', 'SIM'].includes((texto(v) || '').toUpperCase());
+  const FUNCOES = { auxiliar: 'AUXILIAR', diacono: 'DIÁCONO', presbitero: 'PRESBÍTERO', evangelista_local: 'EVANGELISTA LOCAL', evangelista: 'EVANGELISTA', pastor: 'PASTOR' };
+  const CARGO_SM = { DIACONO: 'DIÁCONO', PRESBITERO: 'PRESBÍTERO', 'EV. LOCAL': 'EVANGELISTA LOCAL', MISSIONARIO: 'MISSIONÁRIO(A)', 'MISSIONARIO(A)': 'MISSIONÁRIO(A)' };
+
+  function normalizar(regs, apelidos) {
+    const hoje = hojeISO();
+    const nossas = new Map(congs().map((c) => [chave(c.nome), c.nome]));
+    for (const [k, v] of Object.entries(apelidos || {})) if (!k.startsWith('_')) {
+      if (v === null) nossas.delete(chave(k));
+      else if (congs().some((c) => c.nome === v)) nossas.set(chave(k), v);
+    }
+    const conta = (arr) => arr.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map());
+    const cpfs = conta(regs.map((r) => String(r.cpf || '').replace(/\D/g, '')));
+    const pares = conta(regs.map((r) => `${chave(r.nome)}|${r.datanascimento}`));
+    const membros = [], funcoes = [], historico = [];
+    for (const r of regs) {
+      const codigo = parseInt(String(r.codigo).trim(), 10);
+      if (!Number.isFinite(codigo) || !texto(r.nome)) continue;
+      const rev = [], d = {};
+      for (const [campo, destino] of [['datanascimento', 'data_nascimento'], ['dataconversao', 'data_conversao'], ['datarecebimento', 'data_recebimento'],
+        ['databatismo', 'data_batismo'], ['databatismoespsanto', 'data_batismo_es'], ['probatorio_inicia', 'probatorio_inicio'],
+        ['probatorio_fim', 'probatorio_fim'], ['datainclusao', 'selfmaster_inclusao'], ['dataatualizacao', 'selfmaster_atualizacao']]) d[destino] = data(r[campo], hoje)[0];
+      if (String(r.datanascimento || '').trim() === '30/05/1901' || (d.data_nascimento || '9') < '1900') rev.push('nascimento_suspeito');
+      if (d.data_batismo && d.data_nascimento && d.data_batismo < d.data_nascimento) rev.push('batismo_antes_do_nascimento');
+      const congTxt = texto(r.congregacao), cong = congTxt ? nossas.get(chave(congTxt)) : null;
+      if (!cong) rev.push('congregacao_nao_reconhecida');
+      let situacao = (texto(r.situacao) || 'DESCONHECIDO').toUpperCase();
+      if (!SITUACOES.includes(situacao)) situacao = 'DESCONHECIDO';
+      if (situacao === 'DESCONHECIDO') rev.push('situacao_desconhecida');
+      let cpf = String(r.cpf || '').replace(/\D/g, '') || null;
+      if (cpf && (cpf.length !== 11 || new Set(cpf).size === 1)) { rev.push('cpf_invalido'); cpf = null; }
+      else if (cpf && cpfs.get(cpf) > 1) rev.push('cpf_repetido');
+      if (pares.get(`${chave(r.nome)}|${r.datanascimento}`) > 1) rev.push('possivel_duplicado');
+      const filhos = texto(r.qtdfilhos), cargo = texto(r.cargo), tiporec = (texto(r.tiporecebimento) || '').toUpperCase() || null;
+      const sexo = (texto(r.sexo) || '').toUpperCase(), tipo = (texto(r.tipopessoa) || 'MEMBRO').toUpperCase();
+      membros.push({
+        codigo, nome: texto(r.nome), data_nascimento: d.data_nascimento, sexo: ['MASCULINO', 'FEMININO'].includes(sexo) ? sexo : null,
+        estado_civil: texto(r.estadocivil), tipo_sanguineo: texto(r.tiposanguineo), naturalidade: texto(r.naturalidade), uf: texto(r.uf),
+        grau_instrucao: texto(r.grauinstrucao), formacao: texto(r.formacao), profissao: texto(r.profissao), rg: texto(r.rg), cpf,
+        titulo_eleitoral: texto(r.tituloeleitoral), zona: texto(r.zona), secao: texto(r.secao), endereco: texto(r.endereco), numero: texto(r.numero),
+        bairro: texto(r.bairro), cidade: texto(r.cidade), cep: texto(r.cep), telefone: texto(r.telefone), whatsapp: texto(r.fonezap), email: texto(r.email),
+        mae: texto(r.mae), pai: texto(r.pai), conjuge: texto(r.conjuge),
+        qtd_filhos: filhos && /^\d+$/.test(filhos) && +filhos <= 40 ? +filhos : null,
+        tipo: ['MEMBRO', 'CONGREGADO'].includes(tipo) ? tipo : 'MEMBRO', situacao, congregacao_nome: cong || null, congregacao_origem: congTxt,
+        registro: texto(r.registro), livro: texto(r.livro), pagina: texto(r.pagina),
+        cargo: cargo ? (CARGO_SM[cargo.toUpperCase()] || cargo.toUpperCase()) : null, departamento: texto(r.departamento),
+        dizimista: sim(r.dizimista), missoes: sim(r.missoes), aluno_ebd: sim(r.alunoebd), ajuda_social: sim(r.prec_ajuda_social),
+        data_conversao: d.data_conversao, local_conversao: texto(r.localconversao), data_recebimento: d.data_recebimento,
+        tipo_recebimento: ['BATISMO', 'ACLAMAÇÃO', 'CARTA DE MUDANÇA'].includes(tiporec) ? tiporec : null, local_origem: texto(r.localorigem),
+        data_batismo: d.data_batismo, local_batismo: texto(r.localbatismo), data_batismo_es: d.data_batismo_es, local_batismo_es: texto(r.localbatismoespsanto),
+        teologia: sim(r.teologia), local_teologia: texto(r.local_teologia), probatorio: sim(r.probatorio),
+        probatorio_inicio: d.probatorio_inicio, probatorio_fim: d.probatorio_fim, numero_comieadepa: texto(r.comieadepa), numero_cgadb: texto(r.cgadb),
+        foto_arquivo: texto(r.foto_salva), revisar: rev, selfmaster_usuario: texto(r.usuario),
+        selfmaster_inclusao: d.selfmaster_inclusao, selfmaster_atualizacao: d.selfmaster_atualizacao,
+      });
+      for (const [campo, funcao] of Object.entries(FUNCOES)) { const [ini] = data(r[campo], hoje); if (ini) funcoes.push({ codigo, funcao, inicio: ini }); }
+      for (const [tipoEv, dt, local] of [['CONVERSÃO', d.data_conversao, r.localconversao], ['BATISMO NAS ÁGUAS', d.data_batismo, r.localbatismo],
+        ['BATISMO NO ESPÍRITO SANTO', d.data_batismo_es, r.localbatismoespsanto], ['RECEBIMENTO', d.data_recebimento, r.localorigem]]) {
+        if (dt) historico.push({ codigo, data: dt, tipo: tipoEv, local: texto(local), descricao: tipoEv === 'RECEBIMENTO' && tiporec ? `Recebido por ${tiporec.toLowerCase()}` : null });
+      }
+    }
+    return { membros, funcoes, historico };
+  }
+
+  async function importar(arquivo) {
+    const caixa = $('#mb-imp'), barra = $('#mb-imp-barra'), txt = $('#mb-imp-txt'), inp = $('#mb-arquivo');
+    caixa.hidden = false; inp.disabled = true; barra.style.width = '0%'; txt.className = 'dica';
+    try {
+      txt.textContent = 'Lendo o arquivo…';
+      const bruto = JSON.parse(await arquivo.text());
+      const regs = Array.isArray(bruto) ? bruto : bruto.registros;
+      if (!Array.isArray(regs) || !regs.length || !('codigo' in regs[0]) || !('nome' in regs[0])) throw new Error('Este arquivo não parece a base de membros do Selfmaster (faltam “registros” com código e nome).');
+      let apelidos = {};
+      try { apelidos = await (await fetch('data/apelidos_selfmaster.json', { cache: 'no-cache' })).json(); } catch { /* segue sem apelidos */ }
+      const { membros, funcoes, historico } = normalizar(regs, apelidos);
+      const LOTE = 400, tot = { membros: 0, funcoes: 0, historico: 0 };
+      const porCod = (arr) => arr.reduce((m, x) => { (m.get(x.codigo) || m.set(x.codigo, []).get(x.codigo)).push(x); return m; }, new Map());
+      const fPor = porCod(funcoes), hPor = porCod(historico);
+      for (let i = 0; i < membros.length; i += LOTE) {
+        const ms = membros.slice(i, i + LOTE), cods = ms.map((m) => m.codigo);
+        const r = await Dados.cargaMembros({ membros: ms, funcoes: cods.flatMap((c) => fPor.get(c) || []), historico: cods.flatMap((c) => hPor.get(c) || []) });
+        for (const k in tot) tot[k] += r?.[k] || 0;
+        const feito = Math.min(i + LOTE, membros.length);
+        barra.style.width = `${Math.round(feito / membros.length * 100)}%`;
+        txt.textContent = `Enviando… ${num(feito)} de ${num(membros.length)} fichas`;
+      }
+      const protegidas = membros.length - tot.membros;
+      txt.className = 'msg ok';
+      txt.textContent = `Pronto: ${num(tot.membros)} fichas, ${num(tot.funcoes)} funções e ${num(tot.historico)} eventos de histórico gravados.`
+        + (protegidas ? ` ${num(protegidas)} ficha(s) já editadas no app foram mantidas como estão.` : '');
+      ctx.avisar('Base de membros importada.');
+      setTimeout(abrirTriagem, 2500);
+    } catch (e) {
+      txt.className = 'msg erro'; txt.textContent = `Não foi possível importar: ${e.message}`;
+    } finally { inp.disabled = false; inp.value = ''; }
+  }
+
+  // ================= ENTRADA =================
+  async function abrir(rota) {
+    const p = ctx.getPerfil();
+    if (Dados.modo !== 'nuvem' || !p || !['admin', 'editor'].includes(p.papel)) {
+      tela().innerHTML = `<header class="rel-topo"><a href="#inicio" class="voltar-inicio">← Início</a><h1>Membros</h1></header>
+        <main class="mb-conteudo"><div class="mb-vazio"><p>${Dados.modo !== 'nuvem' ? 'O cadastro de membros só funciona online, com login.' : 'Seu acesso não inclui o cadastro de membros.'}</p></div></main>`;
+      return;
+    }
+    const [, sub] = rota.split('/');
+    if (sub === 'triagem') { if (!ehAdmin()) { location.hash = '#membros'; return; } await abrirTriagem(); }
+    else if (/^\d+$/.test(sub || '')) await abrirFicha(Number(sub));
+    else {
+      if (!est.resumo) await carregarResumo();
+      desenharLista();
+    }
+  }
+
+  return {
+    iniciar(c) { ctx = c; },
+    abrir,
+    resumo: () => est.resumo,
+    carregarResumo,
+    _normalizar: (regs, apelidos) => normalizar(regs, apelidos),   // usado nos testes
+  };
+})();

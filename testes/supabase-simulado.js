@@ -14,6 +14,7 @@
   function executar(tabela, st) {
     const s = ler(), p = eu(s);
     if (!p) return falha('JWT expired');
+    if (tabela.startsWith('membros')) return executarMembros(tabela, st, s, p);
     let linhas = s[tabela];
     const filtra = (r) => st.filtros.every(([c, v]) => r[c] === v);
     if (tabela === 'perfis') {
@@ -60,11 +61,125 @@
     }
     return falha('operação não simulada');
   }
+  // ---------- Membros (mesmas regras de supabase/membros.sql, simplificadas) ----------
+  const semAc = (x) => String(x ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const areaCong = (s, cid) => s.congregacoes.find((c) => c.id === cid)?.area;
+  const podeMembro = (s, p, cid) => p && (p.papel === 'admin' || (p.papel === 'editor' && cid != null && areaCong(s, cid) === p.area));
+  const podeCodigo = (s, p, cod) => { const m = (s.membros || []).find((x) => x.codigo === cod); return m && podeMembro(s, p, m.congregacao_id); };
+  const RLS = 'new row violates row-level security policy for table';
+  function preparar(s) { s.membros ||= []; s.membros_historico ||= []; s.membros_funcoes ||= []; s.membros_alteracoes ||= []; s.membros_mapa ||= {}; s.seqMembro ||= 23357; s.seqId ||= 1; }
+  const log = (s, p, codigo, campo, antes, depois) => s.membros_alteracoes.push({ id: s.seqId++, codigo, em: new Date().toISOString(), usuario: p.id, usuario_nome: p.nome, campo,
+    antes: antes == null ? null : String(antes), depois: depois == null ? null : String(depois) });
+  function executarMembros(tabela, st, s, p) {
+    preparar(s);
+    const filtra = (r) => st.filtros.every(([c, v]) => r[c] === v) && st.preds.every((f) => f(r));
+    const ordenar = (r) => { if (st.ordem) r.sort((a, b) => (a[st.ordem] < b[st.ordem] ? -1 : a[st.ordem] > b[st.ordem] ? 1 : 0) * (st.asc === false ? -1 : 1)); return r; };
+    const fatia = (r) => st.faixa ? r.slice(st.faixa[0], st.faixa[1] + 1) : st.limite ? r.slice(0, st.limite) : r;
+    if (tabela === 'membros') {
+      if (st.op === 'select') {
+        const r = ordenar(s.membros.map((m) => ({ ...m, nome_busca: semAc(m.nome) })).filter((m) => podeMembro(s, p, m.congregacao_id) && filtra(m)));
+        if (st.maybe) return ok(r[0] ?? null);
+        return { data: fatia(r), error: null, count: r.length };
+      }
+      if (st.op === 'insert') {
+        const novas = [];
+        for (const d of st.dados) {
+          if (!podeMembro(s, p, d.congregacao_id)) return falha(`${RLS} "membros"`);
+          const m = { tipo: 'MEMBRO', situacao: 'ATIVO', revisar: [], ...d, codigo: s.seqMembro++, atualizado_por: p.id, criado_em: new Date().toISOString() };
+          s.membros.push(m); log(s, p, m.codigo, 'ficha criada', null, m.nome); novas.push(m);
+        }
+        gravar(s); return ok(novas);
+      }
+      if (st.op === 'update') {
+        const alvo = s.membros.filter((m) => podeMembro(s, p, m.congregacao_id) && filtra(m));
+        const d = st.dados;
+        if ('codigo' in d) return falha('O código do membro não pode ser alterado.');
+        for (const m of alvo) if (!podeMembro(s, p, 'congregacao_id' in d ? d.congregacao_id : m.congregacao_id)) return falha(`${RLS} "membros"`);
+        for (const m of alvo) {
+          const antes = { ...m };
+          Object.assign(m, d, { atualizado_por: p.id });
+          if (m.situacao !== 'DESCONHECIDO') m.revisar = (m.revisar || []).filter((x) => x !== 'situacao_desconhecida');
+          if (m.congregacao_id) m.revisar = (m.revisar || []).filter((x) => x !== 'congregacao_nao_reconhecida');
+          for (const k of Object.keys(m)) if (!['atualizado_por', 'atualizado_em'].includes(k) && JSON.stringify(antes[k] ?? null) !== JSON.stringify(m[k] ?? null))
+            log(s, p, m.codigo, k, Array.isArray(antes[k]) ? `{${antes[k].join(',')}}` : antes[k], Array.isArray(m[k]) ? `{${m[k].join(',')}}` : m[k]);
+          const nomeC = (id) => s.congregacoes.find((c) => c.id === id)?.nome || 'sem congregação';
+          if (antes.congregacao_id !== m.congregacao_id) s.membros_historico.push({ id: s.seqId++, codigo: m.codigo, data: new Date().toISOString().slice(0, 10), tipo: 'TRANSFERÊNCIA',
+            descricao: `De ${nomeC(antes.congregacao_id)} para ${nomeC(m.congregacao_id)}`, origem: 'app', criado_em: new Date().toISOString() });
+          if (antes.situacao !== m.situacao) s.membros_historico.push({ id: s.seqId++, codigo: m.codigo, data: new Date().toISOString().slice(0, 10), tipo: 'SITUAÇÃO',
+            descricao: `${antes.situacao} → ${m.situacao}`, origem: 'app', criado_em: new Date().toISOString() });
+        }
+        gravar(s); return ok(st.retornar ? alvo : null);
+      }
+      return falha('Sem permissão para apagar fichas.');
+    }
+    const t = s[tabela];
+    if (st.op === 'select') return ok(fatia(ordenar(t.filter((x) => podeCodigo(s, p, x.codigo) && filtra(x)))));
+    if (tabela === 'membros_alteracoes') return falha(`${RLS} "membros_alteracoes"`);
+    if (st.op === 'insert') {
+      for (const d of st.dados) if (!podeCodigo(s, p, d.codigo) || (d.origem || 'app') !== 'app') return falha(`${RLS} "${tabela}"`);
+      for (const d of st.dados) { const r = { id: s.seqId++, origem: 'app', criado_em: new Date().toISOString(), ...d }; t.push(r); if (tabela === 'membros_funcoes') log(s, p, r.codigo, 'funcao', null, `${r.funcao} ${r.inicio || ''}`); }
+      gravar(s); return ok(null);
+    }
+    if (st.op === 'update') {
+      const alvo = t.filter((x) => podeCodigo(s, p, x.codigo) && filtra(x));
+      if ((st.dados.origem || alvo[0]?.origem) !== 'app') return falha(`${RLS} "${tabela}"`);
+      alvo.forEach((x) => { const a = `${x.funcao} ${x.inicio || ''}–${x.fim || ''}`; Object.assign(x, st.dados); if (tabela === 'membros_funcoes') log(s, p, x.codigo, 'funcao', a, `${x.funcao} ${x.inicio || ''}–${x.fim || ''}`); });
+      gravar(s); return ok(null);
+    }
+    return falha('operação não simulada');
+  }
+  function rpcMembros(nome, args) {
+    const s = ler(), p = eu(s); preparar(s);
+    if (nome === 'resumo_membros') {
+      const ms = s.membros.filter((m) => podeMembro(s, p, m.congregacao_id)), pend = {}, nr = {};
+      ms.forEach((m) => (m.revisar || []).forEach((f) => { pend[f] = (pend[f] || 0) + 1; }));
+      ms.filter((m) => !m.congregacao_id).forEach((m) => { const o = m.congregacao_origem || '(vazio)'; nr[o] ||= { origem: o, fichas: 0, ativos: 0 }; nr[o].fichas++; if (m.situacao === 'ATIVO') nr[o].ativos++; });
+      const at = ms.filter((m) => m.situacao === 'ATIVO');
+      return ok({ total: ms.length, ativos: at.length, membros_ativos: at.filter((m) => m.tipo === 'MEMBRO').length, congregados_ativos: at.filter((m) => m.tipo === 'CONGREGADO').length,
+        revisar: ms.filter((m) => (m.revisar || []).length).length, pendencias: pend, nao_reconhecidas: Object.values(nr).sort((a, b) => b.fichas - a.fichas) });
+    }
+    if (p?.papel !== 'admin') return falha(nome === 'carga_membros' ? 'Somente o administrador pode importar a base de membros.' : 'Somente o administrador faz a triagem.');
+    if (nome === 'ligar_congregacao') {
+      s.membros_mapa[args.p_origem] = args.p_cid; let n = 0;
+      s.membros.forEach((m) => { if (!m.congregacao_id && (m.congregacao_origem || '(vazio)') === args.p_origem) { m.congregacao_id = args.p_cid; m.revisar = m.revisar.filter((x) => x !== 'congregacao_nao_reconhecida'); n++; } });
+      gravar(s); return ok(n);
+    }
+    if (nome === 'carga_membros') {
+      const { membros, funcoes, historico } = args.lote, gravados = [];
+      for (const x of membros) {
+        const cid = s.congregacoes.find((c) => c.nome === x.congregacao_nome)?.id || s.membros_mapa[x.congregacao_origem || '(vazio)'] || null;
+        const { congregacao_nome, ...resto } = x; void congregacao_nome;
+        const novo = { ...resto, congregacao_id: cid, revisar: cid ? x.revisar.filter((f) => f !== 'congregacao_nao_reconhecida') : x.revisar, atualizado_por: null };
+        const i = s.membros.findIndex((m) => m.codigo === x.codigo);
+        if (i >= 0 && s.membros[i].atualizado_por) continue;
+        if (i >= 0) s.membros[i] = novo; else s.membros.push(novo);
+        gravados.push(x.codigo);
+      }
+      const g = new Set(gravados);
+      s.membros_funcoes = s.membros_funcoes.filter((f) => !(f.origem === 'selfmaster' && g.has(f.codigo)));
+      s.membros_historico = s.membros_historico.filter((f) => !(f.origem === 'selfmaster' && g.has(f.codigo)));
+      const fs = funcoes.filter((f) => g.has(f.codigo) && !s.membros_funcoes.some((y) => y.codigo === f.codigo && y.funcao === f.funcao && y.inicio === f.inicio));
+      fs.forEach((f) => s.membros_funcoes.push({ id: s.seqId++, ...f, origem: 'selfmaster' }));
+      const hs = historico.filter((h) => g.has(h.codigo));
+      hs.forEach((h) => s.membros_historico.push({ id: s.seqId++, ...h, origem: 'selfmaster', criado_em: new Date().toISOString() }));
+      s.seqMembro = Math.max(s.seqMembro, ...s.membros.map((m) => m.codigo + 1), 23357);
+      gravar(s); return ok({ membros: gravados.length, funcoes: fs.length, historico: hs.length });
+    }
+    return falha('rpc não simulada');
+  }
+  function padraoIlike(v) { return new RegExp('^' + semAc(v).split(/[*%]/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'); }
+  function predOr(expr) {
+    const partes = expr.split(',').map((x) => { const [c, opr, ...v] = x.split('.'); return [c, opr, v.join('.')]; });
+    return (r) => partes.some(([c, opr, v]) => opr === 'eq' ? String(r[c]) === v : opr === 'ilike' ? r[c] != null && padraoIlike(v).test(semAc(r[c])) : false);
+  }
   function consulta(tabela) {
-    const st = { op: 'select', filtros: [], dados: null, maybe: false, retornar: false };
+    const st = { op: 'select', filtros: [], preds: [], dados: null, maybe: false, retornar: false };
     const q = {
       select() { if (st.op !== 'select') st.retornar = true; return q; },
-      eq(c, v) { st.filtros.push([c, v]); return q; }, order(c) { st.ordem = c; return q; }, limit(n) { st.limite = n; return q; },
+      eq(c, v) { st.filtros.push([c, v]); return q; }, order(c, o) { st.ordem = c; st.asc = o?.ascending; return q; }, limit(n) { st.limite = n; return q; },
+      in(c, vs) { st.preds.push((r) => vs.includes(r[c])); return q; }, is(c, v) { st.preds.push((r) => (r[c] ?? null) === v); return q; },
+      contains(c, vs) { st.preds.push((r) => vs.every((v) => (r[c] || []).includes(v))); return q; },
+      or(expr) { st.preds.push(predOr(expr)); return q; }, range(a, b) { st.faixa = [a, b]; return q; },
       upsert(d) { st.op = 'upsert'; st.dados = [].concat(d); return q; },
       maybeSingle() { st.maybe = true; return q; },
       insert(d) { st.op = 'insert'; st.dados = [].concat(d); return q; },
@@ -98,7 +213,9 @@
           onAuthStateChange(cb) { ouvintes.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
         },
         from: consulta,
-        async rpc(nome, { cid }) {
+        async rpc(nome, args) {
+          if (nome !== 'definir_sede') return rpcMembros(nome, args);
+          const { cid } = args;
           const s = ler(), p = eu(s), c = s.congregacoes.find((x) => x.id === cid);
           if (!c || !pode(p, c)) return falha('Sem permissão para alterar esta congregação');
           s.congregacoes.forEach((x) => { if (x.area === c.area) x.sede_area = x.id === cid; }); gravar(s); return ok(null);
