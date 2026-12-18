@@ -2,3 +2,7 @@ node_modules/
 .DS_Store
 supabase/privado/
 __pycache__/
+
+# Dados pessoais (LGPD) — nunca no GitHub
+dados_privados/
+.env
