@@ -9,8 +9,8 @@
   const ESPECIAIS = ['Templo Central', 'Manancial de Bênção'];
   const N_AREAS = 33, TOTAL_ESPERADO = 95;
   // Paleta do site: Cream, Slate Blue, Teal, Terracotta, Mustard, Sage Green, Dusty Rose, Deep Plum (+ carvão).
-  const PALETA = { creme: '#F2E9D8', ardosia: '#59718A', teal: '#2F6F6D', terracota: '#E07A47', mostarda: '#D4A72C',
-                   salvia: '#8FA68F', rosa: '#C47C8A', ameixa: '#5B3A62', carvao: '#1F2124' };
+  const PALETA = { creme: '#FEFFC5', ardosia: '#7A6E52', teal: '#700306', terracota: '#BF200A', mostarda: '#ACA183',
+                   salvia: '#ACA183', rosa: '#C47C8A', ameixa: '#5B3A62', carvao: '#270303' };
   // Cores dos setores nas camadas de análise (territórios, Voronoi, raios), tiradas da mesma paleta.
   // Terracotta e Mustard levemente ajustados para os 5 setores passarem no teste de daltonismo.
   const COR_SETOR = { 1: '#5B3A62', 2: '#8FA68F', 3: '#59718A', 4: '#B8552A', 5: '#DDB02E' };
@@ -1168,7 +1168,7 @@
       const ok = st.filter((s) => s === 'ok').length, atr = st.filter((s) => s === 'atr').length, fut = st.every((s) => s === 'fut');
       return `<button class="rel-mes ${mes === rel.mes ? 'on' : ''} ${fut ? 'fut' : ''}" data-mes="${mes}" aria-pressed="${mes === rel.mes}">
         <b>${m}</b><small>${fut ? 'em curso' : `${ok}/${n}`}</small>
-        <span class="rel-barra"><i style="width:${(ok / n) * 100}%;background:var(--teal)"></i><i style="width:${(atr / n) * 100}%;background:var(--terracota)"></i></span></button>`;
+        <span class="rel-barra"><i style="width:${(ok / n) * 100}%;background:var(--st-ok)"></i><i style="width:${(atr / n) * 100}%;background:var(--terracota)"></i></span></button>`;
     }).join('');
     // Colunas do mês escolhido
     const mes = rel.mes;
@@ -1185,7 +1185,7 @@
       return;
     }
     const colunas = [['atr', 'Atrasadas', 'var(--terracota)'], ['inc', 'Conferir lançamento', 'var(--mostarda)'],
-                     ['prazo', 'No prazo', '#e0c67a'], ['ok', 'Entregues', 'var(--teal)']];
+                     ['prazo', 'No prazo', '#e0c67a'], ['ok', 'Entregues', 'var(--st-ok)']];
     $('#rel-colunas').innerHTML = colunas.map(([k, titulo, cor]) => `<section class="rel-col">
       <h2><span class="rel-pt" style="background:${cor}"></span>${titulo}<span class="rel-q">${porStatus[k].length}</span></h2>
       ${porStatus[k].length ? ordenar(porStatus[k]).map((a) => cartaoRel(a, k)).join('') : '<p class="rel-nada">Nenhuma neste mês</p>'}</section>`).join('');
@@ -1193,7 +1193,7 @@
   function cartaoRel(a, k) {
     const devidos = mesesDevidos(a.nome), mana = a.nome === SEM_COBRANCA;
     const cls = devidos.length >= 6 ? 've' : devidos.length >= 3 ? 'la' : 'am';
-    const corTick = { ok: 'var(--teal)', atr: 'var(--terracota)', prazo: 'var(--mostarda)', inc: 'var(--mostarda)', fut: 'var(--tick-fut)' };
+    const corTick = { ok: 'var(--st-ok)', atr: 'var(--terracota)', prazo: 'var(--mostarda)', inc: 'var(--mostarda)', fut: 'var(--tick-fut)' };
     const nomeSt = { ok: 'entregue', atr: 'atrasado', prazo: 'no prazo', inc: 'lançamento incompleto', fut: 'mês não encerrado' };
     const ticks = [...Array(12).keys()].map((i) => { const s = statusRel(a.nome, i + 1);
       return `<button class="rel-tick ${i + 1 === rel.mes ? 'atual' : ''}" data-mes="${i + 1}" style="background:${corTick[s]}" title="${MESES[i]}: ${nomeSt[s]}" aria-label="${MESES[i]}: ${nomeSt[s]}"></button>`; }).join('');
@@ -1358,35 +1358,35 @@
     const minhasFora = congregacoes.filter((c) => podeEditar(c) && !temPos(c)).length;
     const semSede = areas.filter((a) => !ESPECIAIS.includes(a.nome) && !sedeDa(a.nome)).length;
     const itens = [];
-    if (pendentesCache) itens.push(['#59718A', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#usuarios']);
-    if (minhasFora) itens.push(['#D4A72C', `${minhasFora} ${minhasFora === 1 ? 'congregação' : 'congregações'} ${papel() === 'editor' ? `da ${perfil.area} ` : ''}fora do mapa`, 'Posicionar', '#cadastro']);
-    if (ehAdmin() && semSede) itens.push(['#E07A47', `${semSede} ${semSede === 1 ? 'área' : 'áreas'} sem sede definida`, 'Ver', '#mapa']);
+    if (pendentesCache) itens.push(['#ACA183', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#usuarios']);
+    if (minhasFora) itens.push(['#FEFFC5', `${minhasFora} ${minhasFora === 1 ? 'congregação' : 'congregações'} ${papel() === 'editor' ? `da ${perfil.area} ` : ''}fora do mapa`, 'Posicionar', '#cadastro']);
+    if (ehAdmin() && semSede) itens.push(['#F08A5D', `${semSede} ${semSede === 1 ? 'área' : 'áreas'} sem sede definida`, 'Ver', '#mapa']);
     const relAtual = ehAdmin() && rel.carregadoAno === new Date().getFullYear();
     const rr = relAtual && temConferencia() ? resumoRelatorio() : null;
-    if (rr && rr.atrasadas) itens.unshift(['#b23a2a', `${rr.atrasadas} ${rr.atrasadas === 1 ? 'área com Relatório Espiritual atrasado' : 'áreas com Relatório Espiritual atrasado'}`, 'Cobrar', '#relatorio']);
-    if (rr && rr.conferir) itens.splice(rr.atrasadas ? 1 : 0, 0, ['#D4A72C', `${rr.conferir} ${rr.conferir === 1 ? 'lançamento' : 'lançamentos'} do Relatório Espiritual para conferir`, 'Conferir', '#relatorio']);
-    if (relAtual && !temConferencia()) itens.push(['#E07A47', 'Relatório Espiritual: nenhuma conferência importada este ano', 'Importar', '#relatorio']);
+    if (rr && rr.atrasadas) itens.unshift(['#FF5A3C', `${rr.atrasadas} ${rr.atrasadas === 1 ? 'área com Relatório Espiritual atrasado' : 'áreas com Relatório Espiritual atrasado'}`, 'Cobrar', '#relatorio']);
+    if (rr && rr.conferir) itens.splice(rr.atrasadas ? 1 : 0, 0, ['#FEFFC5', `${rr.conferir} ${rr.conferir === 1 ? 'lançamento' : 'lançamentos'} do Relatório Espiritual para conferir`, 'Conferir', '#relatorio']);
+    if (relAtual && !temConferencia()) itens.push(['#F08A5D', 'Relatório Espiritual: nenhuma conferência importada este ano', 'Importar', '#relatorio']);
     const podeMembros = Dados.modo === 'nuvem' && ['admin', 'editor'].includes(papel());
     const rm = podeMembros ? Membros.resumo() : null;
     if (rm && ehAdmin()) {
-      if (!rm.total) itens.push(['#8FA68F', 'Base de membros ainda não importada do Selfmaster', 'Importar', '#membros/triagem']);
-      else if (rm.revisar) itens.push(['#8FA68F', `${rm.revisar.toLocaleString('pt-BR')} fichas de membros para revisar`, 'Triagem', '#membros/triagem']);
+      if (!rm.total) itens.push(['#D9CFAF', 'Base de membros ainda não importada do Selfmaster', 'Importar', '#membros/triagem']);
+      else if (rm.revisar) itens.push(['#D9CFAF', `${rm.revisar.toLocaleString('pt-BR')} fichas de membros para revisar`, 'Triagem', '#membros/triagem']);
     }
     $('#ini-hoje').innerHTML = itens.length
       ? itens.map(([cor, txt, acao, rota]) => `<li><span class="ini-bola" style="background:${cor}"></span><span class="ini-txt">${esc(txt)}</span><a href="${rota}">${acao} ›</a></li>`).join('')
       : '<li class="ini-ok">✨ Tudo em dia por aqui.</li>';
 
     const cartoes = [
-      podeMembros && { k: 'membros', cor: '#8FA68F', titulo: 'Membros', rota: '#membros',
+      podeMembros && { k: 'membros', cor: '#700306', titulo: 'Membros', rota: '#membros',
         sub: rm && rm.total ? `<b>${rm.ativos.toLocaleString('pt-BR')}</b> ativos · ficha, histórico e funções` : 'Ficha, histórico e funções' },
-      ehAdmin() ? { k: 'rel', cor: '#E07A47', titulo: 'Relatório Espiritual', rota: '#relatorio',
+      ehAdmin() ? { k: 'rel', cor: '#BF200A', titulo: 'Relatório Espiritual', rota: '#relatorio',
         sub: rr ? `<b>${rr.emDia} de ${rr.total}</b> áreas em dia${rr.atrasadas ? ` · <b>${rr.atrasadas}</b> com atraso` : ''}` : 'Entregas por área, atrasos e cobrança' }
         : null,
-      { k: 'mapa', cor: '#2F6F6D', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
-      ehAdmin() && Dados.modo === 'nuvem' && { k: 'usuarios', cor: '#59718A', titulo: 'Usuários',
+      { k: 'mapa', cor: '#270303', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
+      ehAdmin() && Dados.modo === 'nuvem' && { k: 'usuarios', cor: '#7A6E52', titulo: 'Usuários',
         sub: pendentesCache ? `<b>${pendentesCache}</b> aguardando aprovação` : 'Aprovar e gerenciar acessos', rota: '#usuarios' },
-      { k: 'crianca', cor: '#D4A72C', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
-      { k: 'pend', cor: '#5B3A62', titulo: 'Pendências', sub: 'Envelopes, cartas e prazos', breve: true },
+      { k: 'crianca', cor: '#ACA183', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
+      { k: 'pend', cor: '#090001', titulo: 'Pendências', sub: 'Envelopes, cartas e prazos', breve: true },
     ].filter(Boolean);
     $('#ini-grade').innerHTML = cartoes.map((c) => {
       const corpo = `<div class="ini-lin"><span class="ini-icbox" style="background:${c.cor}">${icone(c.k)}</span>${c.breve ? '<span class="etq-breve">Em breve</span>' : ''}</div>
