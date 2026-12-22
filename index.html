@@ -16,9 +16,13 @@
 
 <!-- ============ LOGIN ============ -->
 <div id="tela-login" class="tela" hidden>
-  <form id="form-login" class="cartao">
-    <h1>Distrito Icoaraci</h1>
-    <p class="sub">Mapa das congregações · Belém – PA</p>
+  <div class="tela-topo">
+    <svg class="tela-estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z"/></svg>
+    <span class="tela-marca" aria-hidden="true">✦</span>
+    <p class="tela-nome">Distrito Icoaraci</p>
+    <p class="tela-sub">Secretaria · Belém – PA</p>
+  </div>
+  <form id="form-login" class="cartao" aria-label="Entrar no Distrito Icoaraci">
     <nav class="abas abas-login">
       <button type="button" data-modo="entrar" class="ativa">Entrar</button>
       <button type="button" data-modo="cadastrar">Criar conta</button>
@@ -34,6 +38,12 @@
 </div>
 
 <div id="tela-pendente" class="tela" hidden>
+  <div class="tela-topo">
+    <svg class="tela-estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z"/></svg>
+    <span class="tela-marca" aria-hidden="true">✦</span>
+    <p class="tela-nome">Distrito Icoaraci</p>
+    <p class="tela-sub">Secretaria · Belém – PA</p>
+  </div>
   <div class="cartao">
     <h1>Aguardando aprovação</h1>
     <p>Sua conta (<b id="pendente-email"></b>) foi criada. Um administrador do distrito precisa liberar seu acesso.</p>
@@ -43,6 +53,12 @@
 </div>
 
 <div id="tela-nova-senha" class="tela" hidden>
+  <div class="tela-topo">
+    <svg class="tela-estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z"/></svg>
+    <span class="tela-marca" aria-hidden="true">✦</span>
+    <p class="tela-nome">Distrito Icoaraci</p>
+    <p class="tela-sub">Secretaria · Belém – PA</p>
+  </div>
   <form id="form-nova-senha" class="cartao">
     <h1>Nova senha</h1>
     <label>Digite a nova senha<input id="nova-senha" type="password" minlength="6" required autocomplete="new-password"></label>

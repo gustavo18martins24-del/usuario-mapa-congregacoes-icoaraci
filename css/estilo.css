@@ -98,14 +98,23 @@ footer a { color: inherit; }
 }
 
 /* ===== Login e telas ===== */
-.tela { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: radial-gradient(120% 90% at 85% 10%, #BF200A 0%, #700306 38%, #270303 72%, #090001 100%); z-index: 3000; }
+/* Login (prévia C): faixa vinho lisa no topo, resto creme; cartão sobe por cima da faixa */
+.tela { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 0 16px 32px; overflow-y: auto;
+  background: linear-gradient(to bottom, var(--vinho) 0, var(--vinho) min(300px, 40vh), #FBF9EA min(300px, 40vh)); z-index: 3000; }
+.tela-topo { position: relative; width: 100%; max-width: 400px; padding: max(56px, 9vh) 4px 0; min-height: calc(min(300px, 40vh) - 60px); color: var(--creme); }
+.tela-marca { width: 44px; height: 44px; border-radius: 12px; background: rgba(254,255,197,.14); display: grid; place-items: center; font-size: 20px; }
+.tela-nome { margin: 12px 0 2px; font-size: 27px; font-weight: 800; line-height: 1.15; }
+.tela-sub { margin: 0; opacity: .85; }
+.tela-estrela { position: absolute; top: max(28px, 5vh); right: 0; width: 84px; height: 84px; fill: rgba(254,255,197,.16); }
+.tela .cartao { position: relative; margin-top: 20px; box-shadow: 0 10px 30px rgba(39,3,3,.16); }
+.tela .cartao h1 { font-size: 21px; }
 .tela[hidden], #app[hidden] { display: none; }
 .cartao { width: 100%; max-width: 400px; background: var(--fundo); color: var(--texto); border-radius: 14px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .cartao h1 { margin-bottom: 2px; }
 .cartao label { margin: 10px 0 4px; }
 .cartao input { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid var(--borda); border-radius: 8px; font: inherit; background: var(--fundo); color: var(--texto); }
-.abas-login { margin: 14px 0 6px; padding: 0; }
-.abas-login button { font-size: 13px; }
+.abas-login { margin: 0 0 6px; padding: 0; }
+.abas-login button { font-size: 13px; white-space: nowrap; padding-left: 2px; padding-right: 2px; }
 button.largo { width: 100%; padding: 11px; margin-top: 14px; font-weight: 600; }
 .msg { font-size: 13px; margin: 8px 0 0; }
 .msg.erro { color: var(--perigo); }
@@ -589,3 +598,9 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
 @media (max-width: 760px) { .mb-so-pc { display: none; } }
 
 #painel header .voltar-inicio { color: #F0806A; }
+@media (prefers-color-scheme: dark) {
+  .tela { background: linear-gradient(to bottom, var(--vinho) 0, var(--vinho) min(300px, 40vh), #160304 min(300px, 40vh)); }
+  .tela .cartao { box-shadow: 0 10px 30px rgba(0,0,0,.45); border: 1px solid var(--borda); }
+  .abas-login button.ativa { color: var(--creme); }
+  .tela .cartao h1 { color: var(--creme); }
+}
