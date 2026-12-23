@@ -100,6 +100,10 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere((await p.textContent('#mb-resumo')).includes('7 fichas') && (await p.textContent('#mb-nfiltros')) === '1', 'filtro situação "todas" + contador no botão');
   await p.selectOption('[data-f=area]', 'Área 6'); await p.waitForTimeout(500);
   confere((await nomesLista()).sort().join() === 'Carla Demo Reis,Carlos Demo Reis,João Fictício da Silva', 'filtro por área');
+  const idCong = (nome) => estadoInicial.congregacoes.find((c) => c.nome === nome).id;
+  await p.selectOption('[data-f=cong]', idCong('Betânia')); await p.waitForTimeout(600);
+  confere((await nomesLista()).join() === 'João Fictício da Silva' && await p.inputValue('[data-f=cong]') === idCong('Betânia'), `filtro por congregação (${(await nomesLista()).join()})`);
+  await p.selectOption('[data-f=cong]', ''); await p.waitForTimeout(500);
   await p.selectOption('[data-f=revisar]', 'cpf_repetido'); await p.waitForTimeout(500);
   confere((await nomesLista()).length === 2, 'filtro por pendência');
   await p.click('#mb-limpar'); await p.waitForTimeout(500);
@@ -178,11 +182,39 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere(m(101).congregacao_id === portaVitoria && m(101).profissao === 'Professor' && s.membros.length === 8, 'reimportação não sobrescreve nem duplica');
   confere(m(103).congregacao_id === betania, 'ligação da triagem vale para a reimportação');
 
+  // Desfazer ligação: fichas não editadas voltam para "não reconhecida"; editadas ficam; nome volta para a lista
+  const editadas = [103, 104].filter((c) => m(c).atualizado_por).length;
+  await ir('#membros/triagem'); await p.waitForTimeout(500);
+  const linhaLig = p.locator('#mb-ligacoes tr', { hasText: 'NOME ANTIGO' });
+  confere(await linhaLig.count() === 1 && (await linhaLig.textContent()).includes('Betânia'), 'triagem lista a ligação feita (NOME ANTIGO → Betânia)');
+  await linhaLig.locator('[data-desfazer]').click(); await p.waitForSelector('#mb-dlg[open]');
+  const txtDlg = await p.textContent('#mb-dlg');
+  confere(txtDlg.includes(`${2 - editadas} ficha`) && (!editadas || txtDlg.includes('editada')), `confirmação mostra quantas voltam e quantas ficam (${editadas} editada[s])`);
+  await p.screenshot({ path: path.join(SAIDA, 'm3b-desfazer.png') });
+  await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(900);
+  s = await estado();
+  const voltaram = [103, 104].filter((c) => m(c).congregacao_id === null && m(c).revisar.includes('congregacao_nao_reconhecida')).length;
+  confere(voltaram === 2 - editadas && !('NOME ANTIGO' in s.membros_mapa), 'desfazer devolve as fichas não editadas e apaga a ligação');
+  confere(!s.membros_historico.some((h) => [103, 104].includes(h.codigo) && h.tipo === 'TRANSFERÊNCIA' && h.criado_em > new Date(Date.now() - 5000).toISOString()), 'desfazer não vira transferência');
+  confere((await p.textContent('.mb-aviso-ok')).includes('Ligação desfeita') && await p.locator('.mb-tri tr.mb-voltou', { hasText: 'NOME ANTIGO' }).count() === 1, 'aviso no topo e nome de volta (destacado) na lista');
+  await p.screenshot({ path: path.join(SAIDA, 'm3c-desfeito.png') });
+  // liga de novo, para o resto do teste seguir igual
+  const linhaTri2 = p.locator('.mb-tri tr', { hasText: 'NOME ANTIGO' });
+  await linhaTri2.locator('select').selectOption(betania); await linhaTri2.locator('button').click(); await p.waitForTimeout(900);
+  s = await estado();
+  confere(m(103).congregacao_id === betania && m(104).congregacao_id === betania, 'ligar de novo depois de desfazer');
+
   // Celular
   await p.setViewportSize({ width: 390, height: 844 });
   await ir('#membros'); await p.waitForTimeout(500);
   const larg = await p.evaluate(() => document.documentElement.scrollWidth);
   confere(larg <= 392, `celular: sem rolagem lateral (${larg}px)`);
+  await ir('#membros/triagem'); await p.waitForTimeout(600);
+  const bt = await p.locator('#mb-ligacoes [data-desfazer]').first().boundingBox();
+  const larg2 = await p.evaluate(() => document.documentElement.scrollWidth);
+  confere(bt && bt.x + bt.width <= 390 && larg2 <= 392, `celular: botão Desfazer à vista na triagem (${bt && Math.round(bt.x + bt.width)}px)`);
+  await p.screenshot({ path: path.join(SAIDA, 'm4b-triagem-celular.png'), fullPage: true });
+  await ir('#membros'); await p.waitForTimeout(500);
   await p.screenshot({ path: path.join(SAIDA, 'm4-celular.png') });
   await ir('#membros/101'); await p.screenshot({ path: path.join(SAIDA, 'm5-ficha-celular.png'), fullPage: true });
   await p.setViewportSize({ width: 1300, height: 860 });

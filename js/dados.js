@@ -171,6 +171,7 @@ window.Dados = (() => {
     async removerFuncao(id) { erro(await this.sb.from('membros_funcoes').delete().eq('id', id)); }
     async resumoMembros() { return erro(await this.sb.rpc('resumo_membros')); }
     async ligarCongregacao(origem, cid) { return erro(await this.sb.rpc('ligar_congregacao', { p_origem: origem, p_cid: cid })); }
+    async desfazerLigacao(origem) { return erro(await this.sb.rpc('desfazer_ligacao', { p_origem: origem })); }
     async cargaMembros(lote) { return erro(await this.sb.rpc('carga_membros', { lote })); }
     aoMudar(cb) {
       this.sb.channel('mudancas-congregacoes')

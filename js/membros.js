@@ -479,12 +479,21 @@ window.Membros = (() => {
   }
 
   // ================= TRIAGEM E IMPORTAÇÃO (admin) =================
+  let avisoTriagem = null;   // resultado do último "desfazer", mostrado no topo da Triagem
+  const quando = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso), h = new Date(), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === h.toDateString() ? `hoje, ${hora}` : `${d.toLocaleDateString('pt-BR')}, ${hora}`;
+  };
+
   async function abrirTriagem() {
     tela().innerHTML = `<header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a><h1>Triagem</h1></header>
       <main class="mb-conteudo"><p class="mb-carregando">Carregando…</p></main>`;
     const r = await carregarResumo() || { total: 0, pendencias: {}, nao_reconhecidas: [] };
     const pend = Object.entries(r.pendencias || {}).sort((a, b) => b[1] - a[1]);
+    const ligs = r.ligacoes || [], novo = avisoTriagem ? avisoTriagem.origem : null;
     $('main', tela()).innerHTML = `
+      ${avisoTriagem ? `<div class="mb-aviso-ok" role="status">${avisoTriagem.html}</div>` : ''}
       <section class="mb-cartao">
         <h2>Importar base do Selfmaster</h2>
         <p class="dica">Escolha o arquivo <b>membros_adi_consolidado.json</b>. Ele é lido aqui no seu aparelho e enviado direto para o banco protegido — não passa pelo GitHub.
@@ -496,14 +505,30 @@ window.Membros = (() => {
       ${pend.length ? `<section class="mb-cartao"><h2>Pendências <small>${num(r.revisar)} fichas</small></h2>
         <p class="dica">Nada é apagado: cada ficha fica marcada até alguém conferir. Toque numa pendência para ver as fichas.</p>
         <div class="mb-pend-chips">${pend.map(([k, n]) => `<button data-pend="${esc(k)}"><b>${num(n)}</b> ${esc(PENDENCIAS[k] || k)}</button>`).join('')}</div></section>` : ''}
+      ${ligs.length ? `<section class="mb-cartao" id="mb-ligacoes"><h2>Ligações feitas <small>${num(ligs.length)} ${ligs.length === 1 ? 'nome' : 'nomes'} do Selfmaster</small></h2>
+        <p class="dica">Cada nome do Selfmaster que você ligou a uma congregação. Ligou errado? <b>Desfazer</b> devolve as fichas para “não reconhecida” e o nome volta para a lista abaixo, para ligar de novo.</p>
+        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-cartoes mb-lig"><thead><tr><th>No Selfmaster</th><th>Ligado a</th><th>Fichas</th><th>Quando</th><th></th></tr></thead><tbody>
+        ${ligs.map((x, i) => {
+          const c = congPorId(x.congregacao_id);
+          return `<tr><td class="mb-c-tit">${esc(x.origem)}</td>
+            <td><b class="mb-c-cong">${esc(c?.nome || 'Congregação removida')}</b>${c?.area ? ` <small>${esc(c.area)}</small>` : ''}</td>
+            <td class="mb-c-num">${num((x.voltam || 0) + (x.ficam || 0))}<span class="mb-so-cel"> ${(x.voltam || 0) + (x.ficam || 0) === 1 ? 'ficha' : 'fichas'}</span></td>
+            <td class="mb-c-quando">${esc(quando(x.definido_em))}${x.definido_por ? `<small>${esc(x.definido_por)}</small>` : ''}</td>
+            <td class="mb-c-acao"><button type="button" class="mb-bt-desfazer" data-desfazer="${i}">↶ Desfazer</button></td></tr>`;
+        }).join('')}
+        </tbody></table></div></section>` : ''}
       ${r.nao_reconhecidas?.length ? `<section class="mb-cartao"><h2>Congregações não reconhecidas</h2>
         <p class="dica">Nomes que vieram do Selfmaster e não batem com as 95 congregações. Ligue cada nome à congregação certa: todas as fichas sem congregação com esse nome passam para ela (e as próximas importações também).
           Deixe sem ligar o que não for congregação do distrito (ex.: SEM TEMPLO).</p>
-        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-tri"><thead><tr><th>No Selfmaster</th><th>Fichas</th><th>Ativos</th><th>Ligar a</th><th></th></tr></thead><tbody>
-        ${r.nao_reconhecidas.map((x, i) => `<tr class="${x.ativos ? '' : 'apagada'}"><td>${esc(x.origem)}</td><td>${num(x.fichas)}</td><td>${num(x.ativos)}</td>
-          <td><select data-lig="${i}">${opcoesCong(null, 'Escolha…')}</select></td><td><button data-ligar="${i}" disabled>Ligar</button></td></tr>`).join('')}
+        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-tri mb-cartoes"><thead><tr><th>No Selfmaster</th><th>Fichas</th><th>Ativos</th><th>Ligar a</th><th></th></tr></thead><tbody>
+        ${r.nao_reconhecidas.map((x, i) => `<tr class="${x.ativos ? '' : 'apagada'}${x.origem === novo ? ' mb-voltou' : ''}"><td class="mb-c-tit">${esc(x.origem)}</td>
+          <td class="mb-c-num">${num(x.fichas)}<span class="mb-so-cel"> ${x.fichas === 1 ? 'ficha' : 'fichas'} · ${num(x.ativos)} ${x.ativos === 1 ? 'ativa' : 'ativas'}</span></td><td class="mb-c-num mb-c-ativos">${num(x.ativos)}</td>
+          <td class="mb-c-sel"><select data-lig="${i}" aria-label="Ligar ${esc(x.origem)} a">${opcoesCong(null, 'Escolha…')}</select></td>
+          <td class="mb-c-acao"><button data-ligar="${i}" disabled>Ligar</button></td></tr>`).join('')}
         </tbody></table></div></section>` : ''}`;
+    avisoTriagem = null;
     $('#mb-arquivo').onchange = (e) => e.target.files[0] && importar(e.target.files[0]);
+    $$('[data-desfazer]').forEach((b) => { b.onclick = () => confirmarDesfazer(ligs[b.dataset.desfazer]); });
     $$('[data-pend]').forEach((b) => { b.onclick = () => { est.f = { situacao: '', revisar: b.dataset.pend }; est.q = ''; est.pagina = 0; est.filtrosAbertos = true; location.hash = '#membros'; }; });
     $$('[data-lig]').forEach((s) => { s.onchange = () => { $(`[data-ligar="${s.dataset.lig}"]`).disabled = !s.value; }; });
     $$('[data-ligar]').forEach((b) => {
@@ -515,6 +540,38 @@ window.Membros = (() => {
         catch (e) { ctx.avisar(e.message, 'erro'); b.disabled = false; }
       };
     });
+  }
+
+  function confirmarDesfazer(x) {
+    const c = congPorId(x.congregacao_id), nomeC = c ? `<b>${esc(c.nome)}</b>${c.area ? ` (${esc(c.area)})` : ''}` : 'a congregação';
+    const fichas = (n) => `${num(n)} ${n === 1 ? 'ficha' : 'fichas'}`;
+    const d = dialogo(`<form method="dialog" class="mb-dlg-desfazer">
+      <h2>Desfazer a ligação?</h2>
+      <p>“<b>${esc(x.origem)}</b>” → ${nomeC}</p>
+      <ul>
+        <li><b>${fichas(x.voltam || 0)}</b> ${x.voltam === 1 ? 'volta' : 'voltam'} para <i>congregação não reconhecida</i> e o nome volta para a lista, para você ligar à congregação certa.</li>
+        ${x.ficam ? `<li><b>${fichas(x.ficam)}</b> ${x.ficam === 1 ? 'foi editada' : 'foram editadas'} no app e <b>${x.ficam === 1 ? 'fica onde está' : 'ficam onde estão'}</b>, para não perder o que alguém já corrigiu.</li>` : ''}
+        <li>Nada é apagado e não entra “Transferência” no histórico das pessoas. Fica anotado na aba Alterações de cada ficha.</li>
+        <li>As próximas importações do Selfmaster não ligam mais esse nome sozinhas.</li>
+      </ul>
+      <p class="msg" id="mb-df-msg"></p>
+      <div class="mb-dlg-acoes"><button type="button" data-fechar>Cancelar</button><button type="submit" class="mb-perigo">Desfazer ligação</button></div>
+    </form>`);
+    $('form', d).onsubmit = async (e) => {
+      e.preventDefault();
+      const bt = $('button[type=submit]', d);
+      bt.disabled = true;
+      try {
+        const r = await Dados.desfazerLigacao(x.origem);
+        d.close();
+        avisoTriagem = { origem: x.origem, html: `Ligação desfeita: <b>${fichas(r.voltaram)}</b> de “${esc(x.origem)}” ${r.voltaram === 1 ? 'voltou' : 'voltaram'} para <i>congregação não reconhecida</i>.`
+          + (r.ficaram ? ` ${fichas(r.ficaram)} ${r.ficaram === 1 ? 'editada' : 'editadas'} no app ${r.ficaram === 1 ? 'ficou onde estava' : 'ficaram onde estavam'}.` : '') };
+        ctx.avisar('Ligação desfeita.');
+        abrirTriagem();
+      } catch (err) {
+        $('#mb-df-msg', d).className = 'msg erro'; $('#mb-df-msg', d).textContent = err.message; bt.disabled = false;
+      }
+    };
   }
 
   // ---------- Normalização (mesmas regras de scripts/importar_membros.py) ----------

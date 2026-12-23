@@ -118,5 +118,32 @@ do $$ declare antes int; begin
   assert (public.resumo_membros() -> 'pendencias' ->> 'situacao_desconhecida') is null, 'pendência resolvida ainda contada';
   raise notice 'OK importação pelo admin e triagem';
 end $$;
+-- Desfazer ligação: ficha editada no app fica; a outra volta para "não reconhecida"; sem transferência; carga deixa de ligar.
+do $$ declare r jsonb; lig jsonb; begin
+  update membros set telefone = '91999990000' where codigo = 105;   -- edição feita no app pelo admin
+  lig := (select x from jsonb_array_elements(public.resumo_membros() -> 'ligacoes') x where x ->> 'origem' = 'NOME ANTIGO');
+  assert (lig ->> 'voltam')::int = 1 and (lig ->> 'ficam')::int = 1, 'prévia do desfazer contou errado: ' || lig::text;
+  r := public.desfazer_ligacao('NOME ANTIGO');
+  assert (r ->> 'voltaram')::int = 1 and (r ->> 'ficaram')::int = 1, 'desfazer contou errado: ' || r::text;
+  assert (select congregacao_id is null and 'congregacao_nao_reconhecida' = any (revisar) from membros where codigo = 106), 'ficha não voltou para a triagem';
+  assert (select congregacao_id is not null from membros where codigo = 105), 'ficha editada no app foi desligada';
+  assert (select count(*) from membros_historico where codigo = 106 and tipo = 'TRANSFERÊNCIA') = 0, 'desfazer virou transferência';
+  assert (select count(*) from membros_alteracoes where codigo = 106 and campo = 'congregacao_id') >= 1, 'desfazer não ficou nas alterações';
+  assert not exists (select 1 from membros_congregacao_mapa where origem = 'NOME ANTIGO'), 'ligação continua guardada';
+  perform public.carga_membros($j${"membros": [
+    {"codigo": 106, "nome": "Outra Do Nome Antigo", "tipo": "MEMBRO", "situacao": "ATIVO", "congregacao_origem": "NOME ANTIGO", "revisar": ["congregacao_nao_reconhecida"]}],
+    "funcoes": [], "historico": []}$j$::jsonb);
+  assert (select congregacao_id is null from membros where codigo = 106), 'recarga religou nome desfeito';
+  begin perform public.desfazer_ligacao('NOME ANTIGO'); raise exception 'desfez duas vezes';
+  exception when others then if sqlerrm = 'desfez duas vezes' then raise; end if; end;
+  raise notice 'OK desfazer ligação';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+do $$ begin
+  begin perform public.desfazer_ligacao('X'); raise exception 'editor desfez';
+  exception when others then if sqlerrm = 'editor desfez' then raise; end if; end;
+  assert jsonb_array_length(public.resumo_membros() -> 'ligacoes') = 0, 'editor viu ligações';
+  raise notice 'OK editor não desfaz ligação';
+end $$;
 reset role;
 \echo MEMBROS: TODOS OS TESTES PASSARAM

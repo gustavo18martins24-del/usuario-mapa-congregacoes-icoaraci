@@ -561,6 +561,38 @@ a.ini-card:focus-visible { outline: 3px solid var(--vermelho); outline-offset: 2
 .mb-progresso { height: 10px; border-radius: 5px; background: var(--fundo-2); overflow: hidden; margin: 10px 0 4px; }
 .mb-progresso span { display: block; height: 100%; width: 0; background: var(--teal); transition: width .3s; }
 .mb-pend-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Triagem: ligações feitas e desfazer */
+.mb-aviso-ok { background: var(--fundo-2); border-left: 4px solid var(--primaria); padding: 10px 12px; border-radius: 8px; font-size: 13.5px; margin: 0 0 12px; }
+.mb-lig small, .mb-c-quando small { display: block; color: var(--texto-2); font-size: 12px; }
+.mb-lig .mb-c-cong { color: var(--primaria); } .mb-lig td:nth-child(2) small { display: block; }
+.mb-bt-desfazer { background: transparent; border: 1px solid var(--borda); color: var(--vermelho); border-radius: 8px; padding: 5px 10px; font-weight: 600; white-space: nowrap; }
+.mb-tri tr.mb-voltou td { background: #FFF6D6; }
+.mb-so-cel { display: none; }
+.mb-dlg-desfazer ul { margin: 8px 0; padding-left: 20px; font-size: 14px; } .mb-dlg-desfazer li { margin: 4px 0; }
+.mb-dlg-desfazer p { margin: 0; }
+button.mb-perigo { background: var(--vermelho); border-color: var(--vermelho); color: #fff; font-weight: 600; }
+@media (prefers-color-scheme: dark) {
+  .mb-tri tr.mb-voltou td { background: #3A2A08; }
+  .mb-bt-desfazer { color: #F0806A; }
+}
+@media (max-width: 600px) {
+  /* no celular as tabelas da triagem viram cartões, com o botão sempre à vista */
+  .mb-cartoes thead { display: none; }
+  .mb-cartoes, .mb-cartoes tbody, .mb-cartoes td { display: block; }
+  .mb-cartoes tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--fundo-2); }
+  .mb-cartoes td { padding: 0; border: 0; grid-column: 1; }
+  .mb-cartoes .mb-c-tit { font-weight: 600; }
+  .mb-cartoes .mb-c-num { color: var(--texto-2); font-size: 12.5px; display: inline; }
+  .mb-cartoes .mb-c-acao { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .mb-so-cel { display: inline; }
+  .mb-lig td:nth-child(2) small { display: inline; margin-left: 4px; }
+  .mb-lig .mb-c-quando { display: none; }
+  .mb-tri.mb-cartoes tr { grid-template-columns: 1fr auto; }
+  .mb-cartoes .mb-c-ativos { display: none; }
+  .mb-tri .mb-c-sel { grid-column: 1 / -1; grid-row: auto; margin-top: 6px; }
+  .mb-tri .mb-c-sel select { max-width: none; width: 100%; }
+  .mb-tri .mb-c-acao { grid-row: 1 / span 2; }
+}
 .mb-pend-chips button { border-radius: 18px; background: #fdf3ec; border-color: #ecc9b5; }
 /* Diálogo da ficha */
 dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }

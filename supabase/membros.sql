@@ -399,7 +399,15 @@ $$
     'pendencias', coalesce((select jsonb_object_agg(f, n) from (select unnest(revisar) f, count(*) n from public.membros group by 1) x), '{}'),
     'nao_reconhecidas', coalesce((select jsonb_agg(jsonb_build_object('origem', o, 'fichas', n, 'ativos', a) order by n desc)
        from (select coalesce(congregacao_origem, '(vazio)') o, count(*) n, count(*) filter (where situacao = 'ATIVO') a
-             from public.membros where congregacao_id is null group by 1) y), '[]'))
+             from public.membros where congregacao_id is null group by 1) y), '[]'),
+    -- ligações feitas na triagem (só o admin enxerga a tabela de correspondências; para os demais vem vazio)
+    'ligacoes', coalesce((select jsonb_agg(jsonb_build_object('origem', mp.origem, 'congregacao_id', mp.congregacao_id,
+         'definido_em', mp.definido_em, 'definido_por', (select coalesce(pf.nome, pf.email) from public.perfis pf where pf.id = mp.definido_por),
+         'voltam', (select count(*) from public.membros m2 where coalesce(m2.congregacao_origem, '(vazio)') = mp.origem
+                     and m2.congregacao_id = mp.congregacao_id and m2.atualizado_por is null),
+         'ficam', (select count(*) from public.membros m2 where coalesce(m2.congregacao_origem, '(vazio)') = mp.origem
+                     and m2.congregacao_id = mp.congregacao_id and m2.atualizado_por is not null))
+       order by mp.definido_em desc) from public.membros_congregacao_mapa mp), '[]'))
   from public.membros
 $$;
 grant execute on function public.resumo_membros() to authenticated;
@@ -425,3 +433,29 @@ end
 $$;
 revoke all on function public.ligar_congregacao(text, uuid) from public, anon;
 grant execute on function public.ligar_congregacao(text, uuid) to authenticated;
+
+-- Desfaz uma ligação da triagem (só admin): as fichas que ela ligou voltam para "congregação não reconhecida".
+-- Fichas editadas no app (atualizado_por preenchido) ficam onde estão, para não perder correções feitas à mão.
+-- Não vira "transferência"; cada ficha registra a mudança na aba Alterações. Próximas cargas deixam de ligar esse nome.
+create or replace function public.desfazer_ligacao(p_origem text) returns jsonb
+  language plpgsql security definer set search_path = public as
+$$
+declare cid uuid; n int; f int;
+begin
+  if coalesce(public.meu_papel(), '') <> 'admin' then raise exception 'Somente o administrador faz a triagem.'; end if;
+  select congregacao_id into cid from public.membros_congregacao_mapa where origem = p_origem;
+  if cid is null then raise exception 'Essa ligação não existe mais (talvez já tenha sido desfeita).'; end if;
+  perform set_config('app.triagem', '1', true);
+  update public.membros
+     set congregacao_id = null,
+         revisar = case when 'congregacao_nao_reconhecida' = any (revisar) then revisar else revisar || 'congregacao_nao_reconhecida'::text end
+   where coalesce(congregacao_origem, '(vazio)') = p_origem and congregacao_id = cid and atualizado_por is null;
+  get diagnostics n = row_count;
+  perform set_config('app.triagem', '', true);
+  select count(*) into f from public.membros where coalesce(congregacao_origem, '(vazio)') = p_origem and congregacao_id = cid;
+  delete from public.membros_congregacao_mapa where origem = p_origem;
+  return jsonb_build_object('voltaram', n, 'ficaram', f);
+end
+$$;
+revoke all on function public.desfazer_ligacao(text) from public, anon;
+grant execute on function public.desfazer_ligacao(text) to authenticated;

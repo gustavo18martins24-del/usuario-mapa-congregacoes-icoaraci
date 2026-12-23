@@ -136,13 +136,31 @@
       ms.filter((m) => !m.congregacao_id).forEach((m) => { const o = m.congregacao_origem || '(vazio)'; nr[o] ||= { origem: o, fichas: 0, ativos: 0 }; nr[o].fichas++; if (m.situacao === 'ATIVO') nr[o].ativos++; });
       const at = ms.filter((m) => m.situacao === 'ATIVO');
       return ok({ total: ms.length, ativos: at.length, membros_ativos: at.filter((m) => m.tipo === 'MEMBRO').length, congregados_ativos: at.filter((m) => m.tipo === 'CONGREGADO').length,
-        revisar: ms.filter((m) => (m.revisar || []).length).length, pendencias: pend, nao_reconhecidas: Object.values(nr).sort((a, b) => b.fichas - a.fichas) });
+        revisar: ms.filter((m) => (m.revisar || []).length).length, pendencias: pend, nao_reconhecidas: Object.values(nr).sort((a, b) => b.fichas - a.fichas),
+        ligacoes: p?.papel !== 'admin' ? [] : Object.entries(s.membros_mapa).map(([origem, cid]) => {
+          const ms2 = s.membros.filter((m) => (m.congregacao_origem || '(vazio)') === origem && m.congregacao_id === cid), info = (s.membros_mapa_info || {})[origem] || {};
+          return { origem, congregacao_id: cid, definido_em: info.em, definido_por: info.por, voltam: ms2.filter((m) => !m.atualizado_por).length, ficam: ms2.filter((m) => m.atualizado_por).length };
+        }).sort((a, b) => String(b.definido_em).localeCompare(String(a.definido_em))) });
     }
     if (p?.papel !== 'admin') return falha(nome === 'carga_membros' ? 'Somente o administrador pode importar a base de membros.' : 'Somente o administrador faz a triagem.');
     if (nome === 'ligar_congregacao') {
       s.membros_mapa[args.p_origem] = args.p_cid; let n = 0;
+      (s.membros_mapa_info ||= {})[args.p_origem] = { em: new Date().toISOString(), por: p.nome || p.email };
       s.membros.forEach((m) => { if (!m.congregacao_id && (m.congregacao_origem || '(vazio)') === args.p_origem) { m.congregacao_id = args.p_cid; m.revisar = m.revisar.filter((x) => x !== 'congregacao_nao_reconhecida'); n++; } });
       gravar(s); return ok(n);
+    }
+    if (nome === 'desfazer_ligacao') {
+      const cid = s.membros_mapa[args.p_origem];
+      if (!cid) return falha('Essa ligação não existe mais (talvez já tenha sido desfeita).');
+      let voltaram = 0, ficaram = 0;
+      s.membros.forEach((m) => {
+        if ((m.congregacao_origem || '(vazio)') !== args.p_origem || m.congregacao_id !== cid) return;
+        if (m.atualizado_por) { ficaram++; return; }
+        m.congregacao_id = null; if (!m.revisar.includes('congregacao_nao_reconhecida')) m.revisar.push('congregacao_nao_reconhecida');
+        log(s, p, m.codigo, 'congregacao_id', cid, null); voltaram++;
+      });
+      delete s.membros_mapa[args.p_origem];
+      gravar(s); return ok({ voltaram, ficaram });
     }
     if (nome === 'carga_membros') {
       const { membros, funcoes, historico } = args.lote, gravados = [];
