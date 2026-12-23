@@ -124,7 +124,7 @@ window.Dados = (() => {
     // ----- Membros (admin: todos; editor: só a área dele — regra no banco) -----
     async membrosBuscar({ q = '', f = {}, pagina = 0, porPagina = 50 } = {}) {
       let b = this.sb.from('membros').select(
-        'codigo,nome,data_nascimento,tipo,situacao,congregacao_id,congregacao_origem,cargo,departamento,data_batismo,revisar', { count: 'exact' });
+        'codigo,nome,data_nascimento,tipo,situacao,congregacao_id,congregacao_origem,cargo,departamento,data_batismo,revisar,foto_em', { count: 'exact' });
       const SIT = { ATIVO: ['ATIVO'], MUDANCA: ['MUDANÇA', 'DECLARAÇÃO DE MUDANÇA'], DESCONHECIDO: ['DESCONHECIDO'], OBITO: ['OBITO'],
                     AFASTADOS: ['AFASTADO', 'DISCIPLINADO', 'DESLIGADO'] };
       if (f.situacao && SIT[f.situacao]) b = b.in('situacao', SIT[f.situacao]);
@@ -172,6 +172,25 @@ window.Dados = (() => {
     async resumoMembros() { return erro(await this.sb.rpc('resumo_membros')); }
     async ligarCongregacao(origem, cid) { return erro(await this.sb.rpc('ligar_congregacao', { p_origem: origem, p_cid: cid })); }
     async desfazerLigacao(origem) { return erro(await this.sb.rpc('desfazer_ligacao', { p_origem: origem })); }
+    // ---------- Fotos dos membros (balde privado; links temporários de 1 hora) ----------
+    async fotosLinks(caminhos) {
+      if (!caminhos.length) return {};
+      const r = await this.sb.storage.from('fotos-membros').createSignedUrls(caminhos, 3600);
+      const out = {}; for (const x of erro(r) || []) if (x.signedUrl && !x.error) out[x.path] = x.signedUrl;
+      return out;
+    }
+    async fotoEnviar(codigo, media, pequena) {
+      const b = this.sb.storage.from('fotos-membros'), op = { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' };
+      erro(await b.upload(`m/${codigo}.jpg`, media, op));
+      erro(await b.upload(`p/${codigo}.jpg`, pequena, op));
+    }
+    async fotoGravarNaFicha(codigo, tem) { return erro(await this.sb.rpc('definir_foto', { p_codigo: codigo, p_tem: tem })); }
+    async fotoRemover(codigo) {
+      erro(await this.sb.storage.from('fotos-membros').remove([`m/${codigo}.jpg`, `p/${codigo}.jpg`]));
+      return this.fotoGravarNaFicha(codigo, false);
+    }
+    async fotosMarcar(codigos) { return erro(await this.sb.rpc('marcar_fotos', { p_codigos: codigos })); }
+    async fotosSituacao() { return erro(await this.sb.rpc('situacao_fotos')); }
     async cargaMembros(lote) { return erro(await this.sb.rpc('carga_membros', { lote })); }
     aoMudar(cb) {
       this.sb.channel('mudancas-congregacoes')

@@ -73,7 +73,7 @@ window.Membros = (() => {
       ['numero_comieadepa', 'Nº COMIEADEPA', 'texto'], ['numero_cgadb', 'Nº CGADB', 'texto']]],
   ];
   const CAMPO = Object.fromEntries(GRUPOS.flatMap(([, , cs]) => cs.map((c) => [c[0], c])));
-  const ROTULO_EXTRA = { revisar: 'Pendências', funcao: 'Função', 'ficha criada': 'Ficha criada', foto_arquivo: 'Foto' };
+  const ROTULO_EXTRA = { revisar: 'Pendências', funcao: 'Função', 'ficha criada': 'Ficha criada', foto_arquivo: 'Arquivo da foto (Selfmaster)', foto: 'Foto' };
   const rotulo = (campo) => CAMPO[campo]?.[1] || ROTULO_EXTRA[campo] || campo.replace(/_/g, ' ');
 
   // ---------- Utilidades de data, congregação e pessoa ----------
@@ -228,7 +228,7 @@ window.Membros = (() => {
       + linhas.map((m) => {
         const i = idade(m.data_nascimento);
         return `<a class="mb-linha" href="#membros/${m.codigo}">
-          <span class="mb-pessoa"><span class="mb-av" style="background:${corDe(m)}">${esc(iniciais(m.nome))}</span>
+          <span class="mb-pessoa"><span class="mb-av" style="background:${corDe(m)}">${esc(iniciais(m.nome))}${tagFoto(m, 'p')}</span>
             <span><b>${esc(m.nome)}</b><small>#${m.codigo} · ${m.tipo === 'CONGREGADO' ? 'Congregado' : 'Membro'}</small></span></span>
           <span class="mb-onde">${ondeTxt(m)}</span>
           <span>${etqSit(m.situacao)}</span>
@@ -243,9 +243,59 @@ window.Membros = (() => {
       $('#mb-ant').onclick = () => { est.pagina--; buscar(); scrollTo(0, 0); };
       $('#mb-prox').onclick = () => { est.pagina++; buscar(); scrollTo(0, 0); };
     }
+    carregarFotos($('#mb-lista'));
   }
 
   // ================= FICHA =================
+  // ---------- Fotos ----------
+  // Links temporários (1 hora) do balde privado; guardados por alguns minutos para não pedir de novo a cada tela.
+  const linksFoto = new Map();
+  const podeMudarFoto = () => ['admin', 'editor'].includes(ctx.getPerfil()?.papel);
+  async function carregarFotos(raiz) {
+    const imgs = $$('img[data-foto]', raiz), agora = Date.now(), faltam = [];
+    for (const img of imgs) { const c = linksFoto.get(img.dataset.foto); if (!c || c.ate < agora) faltam.push(img.dataset.foto); }
+    if (faltam.length) {
+      try {
+        const novos = await Dados.fotosLinks([...new Set(faltam)]);
+        for (const [k, url] of Object.entries(novos)) linksFoto.set(k, { url, ate: agora + 50 * 60 * 1000 });
+      } catch { /* sem foto: ficam as iniciais */ }
+    }
+    for (const img of imgs) {
+      const c = linksFoto.get(img.dataset.foto);
+      if (!c) continue;
+      img.onload = () => img.classList.add('ok');
+      img.onerror = () => img.remove();
+      img.src = c.url;
+    }
+  }
+  const esquecerFoto = (codigo) => { linksFoto.delete(`m/${codigo}.jpg`); linksFoto.delete(`p/${codigo}.jpg`); };
+  const tagFoto = (m, tam) => (m.foto_em ? `<img data-foto="${tam}/${m.codigo}.jpg" alt="">` : '');
+
+  // Reduz a foto no próprio aparelho: média (até 600 px, para a ficha) e pequena (112 px quadrada, para a lista).
+  async function abrirImagem(arquivo) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(arquivo); } catch { /* tenta pelo <img> */ } }
+    const url = URL.createObjectURL(arquivo);
+    try {
+      const img = new Image(); img.src = url; await img.decode(); return img;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  const paraJpeg = (cv, q) => new Promise((ok, falha) => cv.toBlob((b) => (b ? ok(b) : falha(new Error('Não foi possível converter a foto.'))), 'image/jpeg', q));
+  async function reduzirFoto(arquivo) {
+    const im = await abrirImagem(arquivo), w = im.width, h = im.height;
+    if (!w || !h) throw new Error('Arquivo de imagem vazio ou quebrado.');
+    const e = Math.min(1, 600 / Math.max(w, h)), cv = document.createElement('canvas');
+    cv.width = Math.round(w * e); cv.height = Math.round(h * e);
+    let g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+    const media = await paraJpeg(cv, 0.82);
+    // quadrado da pequena: pega mais de cima, onde costuma estar o rosto
+    const lado = Math.min(w, h), sx = (w - lado) / 2, sy = (h - lado) * 0.2, cp = document.createElement('canvas');
+    cp.width = cp.height = 112; g = cp.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 112, 112);
+    g.drawImage(im, sx, sy, lado, lado, 0, 0, 112, 112);
+    const pequena = await paraJpeg(cp, 0.8);
+    if (im.close) im.close();
+    return { media, pequena };
+  }
+
   let ficha = null, detalhes = null, abaFicha = 'dados';
 
   async function abrirFicha(codigo) {
@@ -289,14 +339,19 @@ window.Membros = (() => {
         <button class="primario" id="mb-editar">Editar ficha</button></header>
       <main class="mb-conteudo">
         <section class="mb-topo-ficha">
-          <span class="mb-av grande" style="background:${corDe(m)}">${esc(iniciais(m.nome))}</span>
+          <div class="mb-foto-bloco">
+            <button type="button" class="mb-av grande${m.foto_em ? ' com-foto' : ''}" id="mb-foto-ver" style="background:${corDe(m)}" ${m.foto_em ? 'title="Ampliar a foto"' : 'tabindex="-1" disabled'}>${esc(iniciais(m.nome))}${tagFoto(m, 'm')}</button>
+            ${podeMudarFoto() ? `<div class="mb-foto-bts">
+              <label class="mb-foto-trocar"><input type="file" id="mb-foto-arq" accept="image/*"><span>📷 ${m.foto_em ? 'Trocar' : 'Pôr foto'}</span></label>
+              ${m.foto_em ? '<button type="button" id="mb-foto-tirar">Remover</button>' : ''}</div>` : ''}
+          </div>
           <div class="mb-topo-txt">
             <h1>${esc(m.nome)}</h1>
             <p class="mb-chips"><span class="mb-cod" title="O código nunca muda e nunca é reaproveitado">🔒 Código ${m.codigo}</span>
               <span class="mb-chip">${m.tipo === 'CONGREGADO' ? 'Congregado' : 'Membro'}</span>${etqSit(m.situacao)}
               ${funcAtual ? `<span class="mb-chip">${esc(funcAtual)}</span>` : ''}</p>
             <p class="mb-onde-ficha">${ondeTxt(m)}</p>
-            <p class="dica">${ult ? `Última alteração em ${dataBR(ult.em)} por ${esc(ult.usuario_nome || 'usuário')}` : 'Sem alterações feitas no app'}
+            <p class="dica">${m.foto_em ? `Foto: ${m.foto_origem === 'app' ? `enviada no app em ${dataBR(m.foto_em)}` : 'Selfmaster'} · ` : ''}${ult ? `Última alteração em ${dataBR(ult.em)} por ${esc(ult.usuario_nome || 'usuário')}` : 'Sem alterações feitas no app'}
               ${m.selfmaster_atualizacao ? ` · Selfmaster: atualizada em ${dataBR(m.selfmaster_atualizacao)}` : ''}</p>
           </div>
         </section>
@@ -307,6 +362,33 @@ window.Membros = (() => {
         <div id="mb-aba"></div>
       </main>`;
     $('#mb-editar').onclick = () => editarFicha(ficha);
+    carregarFotos($('.mb-topo-ficha', tela()));
+    $('#mb-foto-ver').onclick = () => {
+      const c = linksFoto.get(`m/${m.codigo}.jpg`);
+      if (!c) return;
+      const d = dialogo(`<div class="mb-foto-grande"><img src="${esc(c.url)}" alt="Foto de ${esc(m.nome)}"><p><b>${esc(m.nome)}</b> · #${m.codigo}</p>
+        <div class="mb-dlg-acoes"><button type="button" data-fechar>Fechar</button></div></div>`);
+      d.classList.add('mb-dlg-foto');
+      d.onclick = (e) => { if (e.target === d) d.close(); };
+    };
+    const arq = $('#mb-foto-arq');
+    if (arq) arq.onchange = async () => {
+      const f = arq.files[0]; if (!f) return;
+      const rot = $('.mb-foto-trocar span'); rot.textContent = 'Enviando…'; arq.disabled = true;
+      try {
+        const { media, pequena } = await reduzirFoto(f);
+        await Dados.fotoEnviar(m.codigo, media, pequena);
+        await Dados.fotoGravarNaFicha(m.codigo, true);
+        esquecerFoto(m.codigo); ctx.avisar('Foto salva.'); await recarregarFicha();
+      } catch (e) { ctx.avisar(e.message, 'erro'); rot.textContent = `📷 ${m.foto_em ? 'Trocar' : 'Pôr foto'}`; arq.disabled = false; arq.value = ''; }
+    };
+    const tirar = $('#mb-foto-tirar');
+    if (tirar) tirar.onclick = async () => {
+      if (!confirm(`Remover a foto de ${m.nome}?`)) return;
+      tirar.disabled = true;
+      try { await Dados.fotoRemover(m.codigo); esquecerFoto(m.codigo); ctx.avisar('Foto removida.'); await recarregarFicha(); }
+      catch (e) { ctx.avisar(e.message, 'erro'); tirar.disabled = false; }
+    };
     $$('[data-aba]', tela()).forEach((b) => { b.onclick = () => { abaFicha = b.dataset.aba; $$('[data-aba]', tela()).forEach((x) => x.classList.toggle('ativa', x === b)); desenharAba(); }; });
     $$('[data-resolver]', tela()).forEach((b) => { b.onclick = () => resolverPendencia(b.dataset.resolver); });
     desenharAba();
@@ -502,6 +584,16 @@ window.Membros = (() => {
         <div id="mb-imp" hidden><div class="mb-progresso"><span id="mb-imp-barra"></span></div><p id="mb-imp-txt" class="dica"></p></div>
         <p class="dica">${r.total ? `No banco agora: <b>${num(r.total)}</b> fichas, <b>${num(r.ativos)}</b> ativas.` : 'Nenhuma ficha no banco ainda.'}</p>
       </section>
+      ${r.total ? `<section class="mb-cartao" id="mb-fotos">
+        <h2>Fotos dos membros <small>vindas do Selfmaster</small></h2>
+        <p class="dica">Escolha a pasta <b>fotos_membros</b> que o script <b>baixar_fotos.py</b> criou no computador. Cada foto é reduzida aqui no seu aparelho
+          e enviada para o armazenamento protegido — não passa pelo GitHub e só quem pode ver a ficha vê a foto.
+          Pode parar e continuar depois: fichas que já têm foto são puladas. Use um <b>computador</b> (o celular não deixa escolher pasta).</p>
+        <label class="mb-arquivo"><input type="file" id="mb-fotos-pasta" webkitdirectory multiple> <span>Escolher pasta…</span></label>
+        <div id="mb-fotos-imp" hidden><div class="mb-progresso"><span id="mb-fotos-barra"></span></div><p id="mb-fotos-txt" class="dica"></p>
+          <button type="button" id="mb-fotos-parar">Parar</button></div>
+        <div class="mb-fotos-estat" id="mb-fotos-estat"><p class="dica">Carregando números…</p></div>
+      </section>` : ''}
       ${pend.length ? `<section class="mb-cartao"><h2>Pendências <small>${num(r.revisar)} fichas</small></h2>
         <p class="dica">Nada é apagado: cada ficha fica marcada até alguém conferir. Toque numa pendência para ver as fichas.</p>
         <div class="mb-pend-chips">${pend.map(([k, n]) => `<button data-pend="${esc(k)}"><b>${num(n)}</b> ${esc(PENDENCIAS[k] || k)}</button>`).join('')}</div></section>` : ''}
@@ -528,6 +620,10 @@ window.Membros = (() => {
         </tbody></table></div></section>` : ''}`;
     avisoTriagem = null;
     $('#mb-arquivo').onchange = (e) => e.target.files[0] && importar(e.target.files[0]);
+    if ($('#mb-fotos')) {
+      mostrarNumerosFotos();
+      $('#mb-fotos-pasta').onchange = (e) => e.target.files.length && enviarFotos([...e.target.files]);
+    }
     $$('[data-desfazer]').forEach((b) => { b.onclick = () => confirmarDesfazer(ligs[b.dataset.desfazer]); });
     $$('[data-pend]').forEach((b) => { b.onclick = () => { est.f = { situacao: '', revisar: b.dataset.pend }; est.q = ''; est.pagina = 0; est.filtrosAbertos = true; location.hash = '#membros'; }; });
     $$('[data-lig]').forEach((s) => { s.onchange = () => { $(`[data-ligar="${s.dataset.lig}"]`).disabled = !s.value; }; });
@@ -540,6 +636,75 @@ window.Membros = (() => {
         catch (e) { ctx.avisar(e.message, 'erro'); b.disabled = false; }
       };
     });
+  }
+
+  async function mostrarNumerosFotos(sit) {
+    const caixa = $('#mb-fotos-estat'); if (!caixa) return;
+    try {
+      sit ||= await Dados.fotosSituacao();
+      caixa.innerHTML = `<div><b>${num(sit.com_foto.length)}</b><small>fichas com foto</small></div>
+        <div><b>${num(sit.ativos_com_foto)}</b><small>ativas com foto</small></div>
+        <div><b>${num(sit.existentes.length - sit.com_foto.length)}</b><small>fichas sem foto</small></div>`;
+    } catch (e) { caixa.innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; }
+  }
+
+  // Envio em massa: lê <codigo>.jpg da pasta, reduz e envia 4 de cada vez; marca as fichas a cada 25.
+  let pararFotos = false;
+  async function enviarFotos(arquivos) {
+    const caixa = $('#mb-fotos-imp'), barra = $('#mb-fotos-barra'), txt = $('#mb-fotos-txt'), inp = $('#mb-fotos-pasta'), parar = $('#mb-fotos-parar');
+    caixa.hidden = false; inp.disabled = true; parar.hidden = false; pararFotos = false; txt.className = 'dica';
+    parar.onclick = () => { pararFotos = true; parar.hidden = true; txt.textContent += ' · parando…'; };
+    const cont = { ok: 0, pulada: 0, semFicha: 0, erro: 0 }, falhas = [];
+    try {
+      txt.textContent = 'Conferindo quais fichas já têm foto…';
+      const sit = await Dados.fotosSituacao(), existe = new Set(sit.existentes), tem = new Set(sit.com_foto);
+      const porCodigo = new Map();
+      for (const f of arquivos) {
+        const mt = /^(\d{1,7})\.(jpe?g|png|bmp|gif|webp)$/i.exec(f.name);
+        if (mt && !porCodigo.has(+mt[1])) porCodigo.set(+mt[1], f);
+      }
+      if (!porCodigo.size) throw new Error('Nenhuma foto no formato 1234.jpg nesta pasta. Escolha a pasta fotos_membros.');
+      const fila = [];
+      for (const [cod, f] of porCodigo) {
+        if (!existe.has(cod)) cont.semFicha++; else if (tem.has(cod)) cont.pulada++; else fila.push([cod, f]);
+      }
+      const total = fila.length, prontas = [];
+      const andamento = () => {
+        const feitas = cont.ok + cont.erro;
+        barra.style.width = `${total ? Math.round(feitas / total * 100) : 100}%`;
+        txt.textContent = `Enviando… ${num(feitas)} de ${num(total)} fotos`
+          + (cont.erro ? ` · ${num(cont.erro)} com problema` : '') + (cont.pulada ? ` · ${num(cont.pulada)} já estavam no app` : '');
+      };
+      const marcar = async (forcar) => {
+        if (prontas.length >= 25 || (forcar && prontas.length)) await Dados.fotosMarcar(prontas.splice(0));
+      };
+      andamento();
+      const trabalhador = async () => {
+        while (fila.length && !pararFotos) {
+          const [cod, f] = fila.shift();
+          try {
+            const { media, pequena } = await reduzirFoto(f);
+            await Dados.fotoEnviar(cod, media, pequena);
+            cont.ok++; prontas.push(cod); await marcar(false);
+          } catch (e) { cont.erro++; falhas.push(`${f.name}: ${e.message}`); }
+          andamento();
+        }
+      };
+      await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
+      await marcar(true);
+      if (!pararFotos) barra.style.width = '100%';
+      txt.className = cont.erro ? 'msg' : 'msg ok';
+      txt.innerHTML = `${pararFotos ? 'Parado' : 'Pronto'}: <b>${num(cont.ok)}</b> fotos enviadas.`
+        + (cont.pulada ? ` ${num(cont.pulada)} já estavam no app.` : '')
+        + (cont.semFicha ? ` ${num(cont.semFicha)} sem ficha correspondente (ignoradas).` : '')
+        + (cont.erro ? ` ${num(cont.erro)} com problema (arquivo quebrado):<br><small>${falhas.slice(0, 8).map(esc).join('<br>')}${falhas.length > 8 ? '<br>…' : ''}</small>` : '')
+        + (pararFotos ? ' Escolha a pasta de novo para continuar.' : '');
+      ctx.avisar(pararFotos ? 'Envio de fotos parado.' : 'Fotos enviadas.');
+      linksFoto.clear();
+      mostrarNumerosFotos();
+    } catch (e) {
+      txt.className = 'msg erro'; txt.textContent = `Não foi possível enviar as fotos: ${e.message}`;
+    } finally { inp.disabled = false; inp.value = ''; parar.hidden = true; }
   }
 
   function confirmarDesfazer(x) {

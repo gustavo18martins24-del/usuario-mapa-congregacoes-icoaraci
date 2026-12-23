@@ -142,7 +142,24 @@
           return { origem, congregacao_id: cid, definido_em: info.em, definido_por: info.por, voltam: ms2.filter((m) => !m.atualizado_por).length, ficam: ms2.filter((m) => m.atualizado_por).length };
         }).sort((a, b) => String(b.definido_em).localeCompare(String(a.definido_em))) });
     }
+    if (nome === 'definir_foto') {
+      const m = s.membros.find((x) => x.codigo === args.p_codigo);
+      if (!p || !['admin', 'editor'].includes(p.papel) || !podeCodigo(s, p, args.p_codigo)) return falha('Sem permissão para mudar a foto desta ficha.');
+      const antes = m.foto_em;
+      m.foto_em = args.p_tem ? new Date().toISOString() : null; m.foto_origem = args.p_tem ? 'app' : null;
+      log(s, p, m.codigo, 'foto', antes ? 'com foto' : 'sem foto', args.p_tem ? (antes ? 'foto trocada' : 'foto adicionada') : 'foto removida');
+      gravar(s); return ok(null);
+    }
     if (p?.papel !== 'admin') return falha(nome === 'carga_membros' ? 'Somente o administrador pode importar a base de membros.' : 'Somente o administrador faz a triagem.');
+    if (nome === 'situacao_fotos') {
+      return ok({ existentes: s.membros.map((m) => m.codigo), com_foto: s.membros.filter((m) => m.foto_em).map((m) => m.codigo),
+        ativos_com_foto: s.membros.filter((m) => m.foto_em && m.situacao === 'ATIVO').length });
+    }
+    if (nome === 'marcar_fotos') {
+      let n = 0;
+      s.membros.forEach((m) => { if (args.p_codigos.includes(m.codigo)) { m.foto_em = new Date().toISOString(); m.foto_origem = 'selfmaster'; n++; } });
+      gravar(s); return ok(n);
+    }
     if (nome === 'ligar_congregacao') {
       s.membros_mapa[args.p_origem] = args.p_cid; let n = 0;
       (s.membros_mapa_info ||= {})[args.p_origem] = { em: new Date().toISOString(), por: p.nome || p.email };
@@ -207,6 +224,34 @@
     };
     return q;
   }
+  // ---------- Storage simulado (balde privado de fotos; arquivos guardados como data URL) ----------
+  const KF = 'supabase-simulado-fotos';
+  const lerF = () => JSON.parse(localStorage.getItem(KF) || '{}');
+  const codFoto = (c) => { const m = /^[mp]\/(\d{1,7})\.jpg$/.exec(c); return m ? +m[1] : null; };
+  const paraDataUrl = (blob) => new Promise((ok2) => { const r = new FileReader(); r.onload = () => ok2(r.result); r.readAsDataURL(blob); });
+  const storage = {
+    from(balde) {
+      return {
+        async upload(caminho, blob, op) {
+          const s = ler(), p = eu(s); preparar(s);
+          if (balde !== 'fotos-membros' || !p || !['admin', 'editor'].includes(p.papel) || !podeCodigo(s, p, codFoto(caminho)))
+            return falha('new row violates row-level security policy');
+          if (blob.type !== 'image/jpeg' || blob.size > 1048576) return falha('mime type or size not allowed');
+          const f = lerF(); if (f[caminho] && !op?.upsert) return falha('The resource already exists');
+          f[caminho] = await paraDataUrl(blob); localStorage.setItem(KF, JSON.stringify(f)); return ok({ path: caminho });
+        },
+        async createSignedUrls(caminhos) {
+          const s = ler(), p = eu(s), f = lerF(); preparar(s);
+          return ok(caminhos.map((c) => (f[c] && podeCodigo(s, p, codFoto(c)) ? { path: c, signedUrl: f[c], error: null } : { path: c, signedUrl: null, error: 'Object not found' })));
+        },
+        async remove(caminhos) {
+          const s = ler(), p = eu(s), f = lerF(); preparar(s);
+          for (const c of caminhos) if (f[c] && p && ['admin', 'editor'].includes(p.papel) && podeCodigo(s, p, codFoto(c))) delete f[c];
+          localStorage.setItem(KF, JSON.stringify(f)); return ok([]);
+        },
+      };
+    },
+  };
   window.supabase = {
     createClient() {
       const ouvintes = [];
@@ -231,6 +276,7 @@
           onAuthStateChange(cb) { ouvintes.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
         },
         from: consulta,
+        storage,
         async rpc(nome, args) {
           if (nome !== 'definir_sede') return rpcMembros(nome, args);
           const { cid } = args;

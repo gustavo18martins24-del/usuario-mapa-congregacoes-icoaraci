@@ -17,3 +17,6 @@ $P -d teste_mapa -f supabase/testes/testes_relatorio.sql | grep -E 'OK'
 novo; $P -d teste_mapa -f supabase/seed.sql >/dev/null; $P -d teste_mapa -f supabase/atualizacao_ficha.sql >/dev/null 2>&1
 $P -d teste_mapa -f supabase/membros.sql 2>/dev/null; $P -d teste_mapa -f supabase/membros.sql 2>/dev/null
 $P -d teste_mapa -f supabase/testes/testes_membros.sql 2>&1 | grep -E 'PASSARAM|ERROR'
+$P -d teste_mapa -f supabase/testes/simula_storage.sql >/dev/null
+$P -d teste_mapa -f supabase/fotos_membros.sql 2>/dev/null; $P -d teste_mapa -f supabase/fotos_membros.sql 2>/dev/null
+$P -d teste_mapa -f supabase/testes/testes_fotos.sql 2>&1 | grep -E 'PASSARAM|ERROR'

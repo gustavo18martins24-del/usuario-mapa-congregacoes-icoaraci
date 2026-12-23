@@ -204,6 +204,58 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   s = await estado();
   confere(m(103).congregacao_id === betania && m(104).congregacao_id === betania, 'ligar de novo depois de desfazer');
 
+  // ---------- Fotos (imagens geradas aqui: quadrados coloridos, nenhuma pessoa real) ----------
+  const jpeg = async (cor, w, h) => Buffer.from(await p.evaluate(([c, w2, h2]) => {
+    const cv = document.createElement('canvas'); cv.width = w2; cv.height = h2; const g = cv.getContext('2d');
+    g.fillStyle = c; g.fillRect(0, 0, w2, h2); g.fillStyle = '#fff'; g.beginPath(); g.arc(w2 / 2, h2 * 0.4, w2 / 5, 0, 7); g.fill();
+    return cv.toDataURL('image/jpeg', 0.9).split(',')[1];
+  }, [cor, w, h]), 'base64');
+  const pastaFotos = path.join(SAIDA, 'fotos_membros');
+  fs.rmSync(pastaFotos, { recursive: true, force: true }); fs.mkdirSync(pastaFotos);
+  fs.writeFileSync(path.join(pastaFotos, '101.jpg'), await jpeg('#700306', 900, 1200));   // grande: precisa ser reduzida
+  fs.writeFileSync(path.join(pastaFotos, '102.jpg'), await jpeg('#59718A', 300, 400));
+  fs.writeFileSync(path.join(pastaFotos, '105.jpg'), await jpeg('#7E9A7E', 400, 400));
+  fs.writeFileSync(path.join(pastaFotos, '104.jpg'), Buffer.from('isto não é uma imagem'));   // quebrada, como no Selfmaster
+  fs.writeFileSync(path.join(pastaFotos, '999999.jpg'), await jpeg('#ACA183', 100, 100));      // sem ficha
+  fs.writeFileSync(path.join(pastaFotos, 'relatorio.txt'), 'ignorar');
+  await ir('#membros/triagem'); await p.waitForTimeout(700);
+  confere((await p.textContent('#mb-fotos-estat')).includes('fichas com foto'), 'triagem mostra o cartão de fotos com os números');
+  const editadoAntes = Object.fromEntries((await estado()).membros.map((x) => [x.codigo, x.atualizado_por]));
+  await p.setInputFiles('#mb-fotos-pasta', pastaFotos);
+  await p.waitForFunction(() => /Pronto|Parado|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
+  const txtFotos = await p.textContent('#mb-fotos-txt');
+  s = await estado();
+  confere(/3\s+fotos enviadas/.test(txtFotos) && txtFotos.includes('1 sem ficha') && txtFotos.includes('1 com problema'), `envio da pasta: 3 enviadas, 1 sem ficha, 1 quebrada (${txtFotos.replace(/\s+/g, ' ').slice(0, 140)})`);
+  confere([101, 102, 105].every((c) => m(c).foto_em && m(c).foto_origem === 'selfmaster') && !m(104).foto_em, 'fichas marcadas com foto (e a quebrada não)');
+  confere([101, 102, 105].every((c) => m(c).atualizado_por === editadoAntes[c]), 'envio em massa não conta como edição');
+  const fotosGuardadas = await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado-fotos')));
+  const dim = await p.evaluate((u) => new Promise((ok2) => { const i = new Image(); i.onload = () => ok2([i.width, i.height]); i.src = u; }), fotosGuardadas['m/101.jpg']);
+  const dimP = await p.evaluate((u) => new Promise((ok2) => { const i = new Image(); i.onload = () => ok2([i.width, i.height]); i.src = u; }), fotosGuardadas['p/101.jpg']);
+  confere(dim[0] === 450 && dim[1] === 600 && dimP[0] === 112 && dimP[1] === 112, `fotos reduzidas no aparelho: média ${dim.join('×')}, pequena ${dimP.join('×')}`);
+  await p.waitForFunction(() => /\b3\s*fichas com foto/.test(document.querySelector('#mb-fotos-estat')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  confere(/\b3\s*fichas com foto/.test(await p.textContent('#mb-fotos-estat')), `números de fotos atualizados (${(await p.textContent('#mb-fotos-estat')).replace(/\s+/g, ' ')})`);
+  await p.screenshot({ path: path.join(SAIDA, 'm6-fotos-triagem.png') });
+  await p.setInputFiles('#mb-fotos-pasta', pastaFotos);
+  await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
+  confere((await p.textContent('#mb-fotos-txt')).includes('3 já estavam no app'), 'escolher a pasta de novo pula o que já subiu');
+  // lista e ficha
+  await ir('#membros'); await p.waitForTimeout(900);
+  confere(await p.locator('.mb-linha:has-text("João Fictício") .mb-av img.ok').count() === 1, 'lista mostra a miniatura da foto');
+  confere(await p.locator('.mb-linha:has-text("Rita Modelo") .mb-av img').count() === 0, 'sem foto: continuam as iniciais');
+  await ir('#membros/101'); await p.waitForTimeout(900);
+  confere(await p.locator('#mb-foto-ver img.ok').count() === 1 && (await p.textContent('.mb-topo-ficha')).includes('Foto: Selfmaster'), 'ficha mostra a foto e a origem');
+  await p.screenshot({ path: path.join(SAIDA, 'm7-ficha-foto.png') });
+  await p.click('#mb-foto-ver'); await p.waitForSelector('#mb-dlg[open] .mb-foto-grande img');
+  confere(true, 'tocar na foto amplia');
+  await p.click('#mb-dlg [data-fechar]');
+  await p.click('#mb-foto-tirar'); await p.waitForTimeout(900);
+  s = await estado();
+  confere(!m(101).foto_em && s.membros_alteracoes.some((a) => a.codigo === 101 && a.campo === 'foto' && a.depois === 'foto removida'), 'remover a foto (fica nas Alterações)');
+  await p.setInputFiles('#mb-foto-arq', { name: 'nova.jpg', mimeType: 'image/jpeg', buffer: await jpeg('#BF200A', 640, 480) });
+  await p.waitForTimeout(1200);
+  s = await estado();
+  confere(m(101).foto_em && m(101).foto_origem === 'app' && (await p.textContent('.mb-topo-ficha')).includes('enviada no app'), 'pôr foto nova pela ficha');
+
   // Celular
   await p.setViewportSize({ width: 390, height: 844 });
   await ir('#membros'); await p.waitForTimeout(500);
@@ -228,6 +280,11 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   const nomesEd = await nomesLista();
   confere(nomesEd.length && !nomesEd.includes('Ana Exemplo Souza') && nomesEd.includes('Carlos Demo Reis'), `editor só vê a Área 6 (${nomesEd.join(', ')})`);
   confere(await p.locator('#mb-ir-triagem').count() === 0 && await p.locator('[data-f=area]').count() === 0, 'editor não tem Triagem nem filtro de área');
+  confere(await p.locator('.mb-linha:has-text("João Fictício") .mb-av img.ok').count() === 1, 'editor vê a foto de quem é da área dele');
+  const linkFora = await p.evaluate(async () => (await window.supabase.createClient().storage.from('fotos-membros').createSignedUrls(['m/102.jpg'], 60)).data[0].signedUrl);
+  confere(!linkFora, 'editor não consegue link da foto de outra área');
+  await ir('#membros/101'); await p.waitForTimeout(700);
+  confere(await p.locator('#mb-foto-arq').count() === 1, 'editor pode trocar a foto na ficha da área dele');
   await ir('#membros/102');
   confere((await p.textContent('#tela-membros')).includes('fora da sua área'), 'editor não abre ficha de outra área pelo endereço');
   await ir('#membros/triagem');
