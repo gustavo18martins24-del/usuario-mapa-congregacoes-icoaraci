@@ -218,6 +218,7 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   fs.writeFileSync(path.join(pastaFotos, '104.jpg'), Buffer.from('isto não é uma imagem'));   // quebrada, como no Selfmaster
   fs.writeFileSync(path.join(pastaFotos, '999999.jpg'), await jpeg('#ACA183', 100, 100));      // sem ficha
   fs.writeFileSync(path.join(pastaFotos, 'relatorio.txt'), 'ignorar');
+  fs.writeFileSync(path.join(pastaFotos, '106.JPG'), await jpeg('#3E6B8A', 300, 300));   // extensão em maiúsculas, como vem do Selfmaster
   await ir('#membros/triagem'); await p.waitForTimeout(700);
   confere((await p.textContent('#mb-fotos-estat')).includes('fichas com foto'), 'triagem mostra o cartão de fotos com os números');
   const editadoAntes = Object.fromEntries((await estado()).membros.map((x) => [x.codigo, x.atualizado_por]));
@@ -225,19 +226,19 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await p.waitForFunction(() => /Pronto|Parado|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
   const txtFotos = await p.textContent('#mb-fotos-txt');
   s = await estado();
-  confere(/3\s+fotos enviadas/.test(txtFotos) && txtFotos.includes('1 sem ficha') && txtFotos.includes('1 com problema'), `envio da pasta: 3 enviadas, 1 sem ficha, 1 quebrada (${txtFotos.replace(/\s+/g, ' ').slice(0, 140)})`);
-  confere([101, 102, 105].every((c) => m(c).foto_em && m(c).foto_origem === 'selfmaster') && !m(104).foto_em, 'fichas marcadas com foto (e a quebrada não)');
+  confere(/4\s+fotos enviadas/.test(txtFotos) && txtFotos.includes('1 sem ficha') && txtFotos.includes('1 com problema'), `envio da pasta: 4 enviadas, 1 sem ficha, 1 quebrada (${txtFotos.replace(/\s+/g, ' ').slice(0, 140)})`);
+  confere([101, 102, 105, 106].every((c) => m(c).foto_em && m(c).foto_origem === 'selfmaster') && !m(104).foto_em, 'fichas marcadas com foto (e a quebrada não)');
   confere([101, 102, 105].every((c) => m(c).atualizado_por === editadoAntes[c]), 'envio em massa não conta como edição');
   const fotosGuardadas = await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado-fotos')));
   const dim = await p.evaluate((u) => new Promise((ok2) => { const i = new Image(); i.onload = () => ok2([i.width, i.height]); i.src = u; }), fotosGuardadas['m/101.jpg']);
   const dimP = await p.evaluate((u) => new Promise((ok2) => { const i = new Image(); i.onload = () => ok2([i.width, i.height]); i.src = u; }), fotosGuardadas['p/101.jpg']);
   confere(dim[0] === 450 && dim[1] === 600 && dimP[0] === 112 && dimP[1] === 112, `fotos reduzidas no aparelho: média ${dim.join('×')}, pequena ${dimP.join('×')}`);
-  await p.waitForFunction(() => /\b3\s*fichas com foto/.test(document.querySelector('#mb-fotos-estat')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
-  confere(/\b3\s*fichas com foto/.test(await p.textContent('#mb-fotos-estat')), `números de fotos atualizados (${(await p.textContent('#mb-fotos-estat')).replace(/\s+/g, ' ')})`);
+  await p.waitForFunction(() => /\b4\s*fichas com foto/.test(document.querySelector('#mb-fotos-estat')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  confere(/\b4\s*fichas com foto/.test(await p.textContent('#mb-fotos-estat')), `números de fotos atualizados (${(await p.textContent('#mb-fotos-estat')).replace(/\s+/g, ' ')})`);
   await p.screenshot({ path: path.join(SAIDA, 'm6-fotos-triagem.png') });
   await p.setInputFiles('#mb-fotos-pasta', pastaFotos);
   await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
-  confere((await p.textContent('#mb-fotos-txt')).includes('3 já estavam no app'), 'escolher a pasta de novo pula o que já subiu');
+  confere((await p.textContent('#mb-fotos-txt')).includes('4 já estavam no app'), 'escolher a pasta de novo pula o que já subiu');
   // lista e ficha
   await ir('#membros'); await p.waitForTimeout(900);
   confere(await p.locator('.mb-linha:has-text("João Fictício") .mb-av img.ok').count() === 1, 'lista mostra a miniatura da foto');

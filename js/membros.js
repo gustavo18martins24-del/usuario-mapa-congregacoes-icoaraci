@@ -660,7 +660,7 @@ window.Membros = (() => {
       const sit = await Dados.fotosSituacao(), existe = new Set(sit.existentes), tem = new Set(sit.com_foto);
       const porCodigo = new Map();
       for (const f of arquivos) {
-        const mt = /^(\d{1,7})\.(jpe?g|png|bmp|gif|webp)$/i.exec(f.name);
+        const mt = /^(\d{1,7})(?:\.[a-z0-9]{0,5})?$/i.exec(f.name);   // <codigo>.<extensão do Selfmaster>; o navegador decide se é imagem
         if (mt && !porCodigo.has(+mt[1])) porCodigo.set(+mt[1], f);
       }
       if (!porCodigo.size) throw new Error('Nenhuma foto no formato 1234.jpg nesta pasta. Escolha a pasta fotos_membros.');
