@@ -120,7 +120,7 @@
   $('#form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#login-msg'), btn = $('#btn-login');
-    const email = $('#login-email').value.trim(), senha = $('#login-senha').value;
+    const email = $('#login-email').value.trim().toLowerCase(), senha = $('#login-senha').value;
     btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Aguarde…';
     try {
       if (modoLogin === 'entrar') { await Dados.entrar(email, senha); await abrirApp(); }
@@ -1042,10 +1042,10 @@
         <div class="usuario-item${p.papel === 'pendente' ? ' pendente' : ''}" data-id="${esc(p.id)}">
           <div><b>${esc(p.nome || '(sem nome)')}</b><br><span class="dica">${esc(p.email)}</span></div>
           <div class="linha2">
-            <select data-campo="papel" ${p.id === perfil.id ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
+            <select data-campo="papel" aria-label="Papel de ${esc(p.nome || p.email)}" ${p.id === perfil.id ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
               ${Object.entries(PAPEIS).map(([v, t]) => `<option value="${v}" ${p.papel === v ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
-            <select data-campo="area" ${p.papel === 'editor' ? '' : 'hidden'}><option value="">— área —</option>${optsArea}</select>
+            <select data-campo="area" aria-label="Área de ${esc(p.nome || p.email)}" ${p.papel === 'editor' ? '' : 'hidden'}><option value="">— área —</option>${optsArea}</select>
           </div></div>`).join('') || '<p class="dica">Nenhum usuário.</p>';
       ps.forEach((p) => { const s = el.querySelector(`[data-id="${CSS.escape(p.id)}"] [data-campo=area]`); if (s) s.value = p.area || ''; });
     } catch (err) { el.innerHTML = `<p class="msg erro">${esc(err.message)}</p>`; }
@@ -1465,6 +1465,10 @@
       if (sessao) await abrirApp(); else mostrarTela('#tela-login');
     } catch (err) {
       mostrarTela('#tela-login'); $('#login-msg').className = 'msg erro'; $('#login-msg').textContent = err.message;
+      if (/Sem conexão/.test(err.message)) {
+        $('#login-msg').textContent += ' O app abre sozinho quando a internet voltar.';
+        addEventListener('online', () => location.reload(), { once: true });
+      }
     }
   })();
 })();

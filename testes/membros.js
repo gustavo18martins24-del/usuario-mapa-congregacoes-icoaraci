@@ -128,6 +128,11 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   const portaVitoria = s.congregacoes.find((c) => c.nome === 'Porta da Vitória').id;
   await p.selectOption('#mb-dlg [name=congregacao_id]', portaVitoria);
   await p.fill('#mb-dlg [name=profissao]', 'Professor');
+  const cpfAntes = await p.inputValue('#mb-dlg [name=cpf]');
+  await p.fill('#mb-dlg [name=cpf]', '529.982.247-26');   // um dígito trocado
+  await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(400);
+  confere(await p.isVisible('#mb-dlg[open]') && (await p.textContent('#mb-dlg-msg')).includes('CPF inválido'), 'CPF com dígito errado não é salvo');
+  await p.fill('#mb-dlg [name=cpf]', cpfAntes);
   await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(900);
   s = await estado();
   const alt = s.membros_alteracoes.filter((a) => a.codigo === 101).map((a) => a.campo).sort();
@@ -200,7 +205,9 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await p.screenshot({ path: path.join(SAIDA, 'm3c-desfeito.png') });
   // liga de novo, para o resto do teste seguir igual
   const linhaTri2 = p.locator('.mb-tri tr', { hasText: 'NOME ANTIGO' });
-  await linhaTri2.locator('select').selectOption(betania); await linhaTri2.locator('button').click(); await p.waitForTimeout(900);
+  await p.waitForLoadState('networkidle'); await p.waitForTimeout(300);
+  for (let t = 0; t < 3 && await linhaTri2.locator('button[disabled]').count(); t++) { await linhaTri2.locator('select').selectOption(betania); await p.waitForTimeout(200); }
+  await linhaTri2.locator('button').click(); await p.waitForTimeout(900);
   s = await estado();
   confere(m(103).congregacao_id === betania && m(104).congregacao_id === betania, 'ligar de novo depois de desfazer');
 
@@ -298,6 +305,9 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await ir('#membros');
   confere((await p.textContent('#tela-membros')).includes('não inclui o cadastro de membros'), 'leitor não vê membros pelo endereço');
 
+  const pendCpf = await p.evaluate(() => Membros._normalizar([{ codigo: '1', nome: 'A', cpf: '529.982.247-26', congregacao: 'BETANIA', situacao: 'ATIVO' },
+    { codigo: '2', nome: 'B', cpf: '529.982.247-25', congregacao: 'BETANIA', situacao: 'ATIVO' }], {}).membros.map((x) => [x.cpf, x.revisar.includes('cpf_digito')]));
+  confere(pendCpf[0][0] === '52998224726' && pendCpf[0][1] && !pendCpf[1][1], 'importação: CPF com dígito errado é mantido e marcado para conferir');
   confere(erros.length === 0, `sem erros de JavaScript ${erros.join(' | ')}`);
   await b.close();
   console.log(`capturas em ${SAIDA}`);

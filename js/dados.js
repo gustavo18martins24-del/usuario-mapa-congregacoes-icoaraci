@@ -40,6 +40,7 @@ window.Dados = (() => {
       'new row violates row-level security policy': 'Você não tem permissão para esta alteração.',
     };
     for (const [en, pt] of Object.entries(t)) if (m && m.includes(en.replace(/\.$/, ''))) return pt;
+    if (/Failed to fetch|NetworkError|Load failed|network request failed/i.test(m || '')) return 'Sem conexão com a internet. Confira a rede e tente de novo.';
     if (/congregacoes_uma_sede_por_area/.test(m)) return 'Esta área já tem uma sede.';
     if (/violates check constraint .*lat|lng/.test(m)) return 'Coordenadas fora da região de Belém.';
     return m;
@@ -61,7 +62,9 @@ window.Dados = (() => {
     async novaSenha(senha) { return erro(await this.sb.auth.updateUser({ password: senha })); }
     async sair() { await this.sb.auth.signOut(); }
     async meuPerfil() {
-      const { data: { user } } = await this.sb.auth.getUser();
+      const { data: { user }, error } = await this.sb.auth.getUser();
+      // Sem internet não é o mesmo que "sem login": avisa em vez de mandar para a tela de entrar.
+      if (!user && error && (error.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(error.message))) throw new Error(traduzir('Failed to fetch'));
       if (!user) return null;
       return erro(await this.sb.from('perfis').select('*').eq('id', user.id).maybeSingle());
     }

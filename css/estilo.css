@@ -538,6 +538,7 @@ dialog.mb-dlg-foto { width: auto; max-width: min(520px, calc(100vw - 24px)); }
 .mb-pend:first-of-type { border-top: 0; } .mb-pend small { display: block; color: var(--texto-2); }
 .mb-abas { display: flex; gap: 2px; border-bottom: 1px solid var(--borda); margin-bottom: 14px; overflow-x: auto; }
 .mb-abas button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 9px 12px; color: var(--texto-2); white-space: nowrap; }
+.mb-abas.mais { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .mb-abas button.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
 .mb-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
 .mb-grupo { background: var(--fundo); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; }
@@ -656,4 +657,12 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
   .tela .cartao { box-shadow: 0 10px 30px rgba(0,0,0,.45); border: 1px solid var(--borda); }
   .abas-login button.ativa { color: var(--creme); }
   .tela .cartao h1 { color: var(--creme); }
+}
+
+/* Telas de toque: links pequenos ("← Início", "Sair", "Aprovar ›", "WhatsApp"…) ganham área de toque maior sem mudar o desenho */
+@media (pointer: coarse), (max-width: 760px) {
+  .voltar-inicio, .btn-sair.link, .ini-hoje a, .mb-zap, .mb-link { display: inline-block; padding: 10px 8px; margin: -10px -8px; }
+  .rel-topo .voltar-inicio { margin: -10px -8px; }
+  label.check { min-height: 32px; }
+  label.check input[type=checkbox], label.check input[type=radio] { width: 20px; height: 20px; flex: none; }
 }

@@ -110,6 +110,13 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await p.waitForTimeout(800);
   confere(await p.isVisible('#tela-pendente'), 'conta criada fica aguardando aprovação');
 
+  // Sem internet: o app instalado ainda abre (telas e código guardados pelo service worker).
+  await p.goto(BASE); await p.waitForTimeout(1500);
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await ctx.setOffline(true);
+  await p.reload().catch(() => {}); await p.waitForTimeout(1500);
+  confere(await p.locator('#tela-login, #tela-inicio').first().count() === 1 && (await p.title()).includes('Distrito Icoaraci'), 'sem internet o app ainda abre');
+  await ctx.setOffline(false);
   confere(erros.length === 0, `sem erros de JavaScript ${erros.join(' | ')}`);
   await b.close();
   console.log(falhas.length ? `\n${falhas.length} FALHA(S)` : '\nTODOS OS TESTES DE INTERFACE PASSARAM');

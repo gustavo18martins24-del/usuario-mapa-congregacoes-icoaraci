@@ -27,7 +27,7 @@ window.Membros = (() => {
   const PENDENCIAS = {
     congregacao_nao_reconhecida: 'Congregação não reconhecida', situacao_desconhecida: 'Situação desconhecida',
     nascimento_suspeito: 'Nascimento suspeito', batismo_antes_do_nascimento: 'Batismo antes do nascimento',
-    cpf_repetido: 'CPF repetido', cpf_invalido: 'CPF inválido', possivel_duplicado: 'Possível duplicado',
+    cpf_repetido: 'CPF repetido', cpf_invalido: 'CPF inválido', cpf_digito: 'CPF com dígito errado', possivel_duplicado: 'Possível duplicado',
   };
   const DICA_PEND = {
     congregacao_nao_reconhecida: 'O nome da congregação no Selfmaster não bate com nenhuma do distrito. Ligue na Triagem ou edite a ficha.',
@@ -36,6 +36,7 @@ window.Membros = (() => {
     batismo_antes_do_nascimento: 'A data do batismo é anterior ao nascimento. Uma das duas está errada.',
     cpf_repetido: 'Outra ficha tem o mesmo CPF. Pode ser a mesma pessoa cadastrada duas vezes.',
     cpf_invalido: 'O CPF do Selfmaster não tem 11 dígitos válidos e ficou em branco.',
+    cpf_digito: 'O CPF tem 11 números, mas os dois últimos (dígitos verificadores) não batem: provável erro de digitação. Confira no documento e corrija a ficha.',
     possivel_duplicado: 'Há outra ficha com o mesmo nome e nascimento. Busque pelo nome para comparar os códigos.',
   };
   const S_N = [['', '—'], ['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino']];
@@ -105,6 +106,12 @@ window.Membros = (() => {
   const etqSit = (s) => `<span class="mb-sit ${CLASSE_SIT[s] || 'alerta'}">${esc(ROT_SIT[s] || s)}</span>`;
   const mascCPF = (c) => c ? `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**` : '';
   const fmtCPF = (c) => c ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : '';
+  // Dígitos verificadores do CPF (pega erro de digitação).
+  const cpfValido = (c) => {
+    if (!/^\d{11}$/.test(c) || new Set(c).size === 1) return false;
+    const dv = (n) => { let t = 0; for (let i = 0; i < n; i++) t += +c[i] * (n + 1 - i); return ((t * 10) % 11) % 10; };
+    return dv(9) === +c[9] && dv(10) === +c[10];
+  };
   const ehAdmin = () => ctx.getPerfil()?.papel === 'admin';
   // Congregações que o usuário pode atribuir a uma ficha (o editor só a área dele — regra também no banco).
   function congsPermitidas() {
@@ -332,7 +339,7 @@ window.Membros = (() => {
     const m = ficha;
     const ult = detalhes.alteracoes[0];
     const funcAtual = detalhes.funcoes.filter((f) => !f.fim).map((f) => f.funcao).pop() || m.cargo;
-    const abas = [['dados', 'Dados'], ['igreja', 'Igreja'], ['historico', `Histórico na igreja (${detalhes.historico.length})`],
+    const abas = [['dados', 'Dados'], ['igreja', 'Igreja'], ['historico', `Histórico<span class="mb-so-pc"> na igreja</span> (${detalhes.historico.length})`],
       ['funcoes', `Funções (${detalhes.funcoes.length})`], ['alteracoes', `Alterações (${detalhes.alteracoes.length})`]];
     tela().innerHTML = `
       <header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a><span class="rel-esp"></span>
@@ -362,6 +369,10 @@ window.Membros = (() => {
         <div id="mb-aba"></div>
       </main>`;
     $('#mb-editar').onclick = () => editarFicha(ficha);
+    // No celular as abas rolam para o lado: um esmaecido na borda mostra que há mais abas.
+    const barra = $('.mb-abas', tela()), maisAbas = () => barra.classList.toggle('mais', barra.scrollLeft + barra.clientWidth < barra.scrollWidth - 4);
+    const ativa = $('.ativa', barra); if (ativa && ativa.offsetLeft + ativa.offsetWidth > barra.clientWidth) barra.scrollLeft = ativa.offsetLeft - 24;
+    barra.onscroll = maisAbas; maisAbas();
     carregarFotos($('.mb-topo-ficha', tela()));
     $('#mb-foto-ver').onclick = () => {
       const c = linksFoto.get(`m/${m.codigo}.jpg`);
@@ -519,7 +530,11 @@ window.Membros = (() => {
         let v = tipo === 'bool' ? el.checked : el.value.trim();
         if (tipo !== 'bool' && v === '') v = null;
         if (tipo === 'numero' && v != null) v = Number(v);
-        if (tipo === 'cpf' && v != null) { v = v.replace(/\D/g, ''); if (v.length !== 11) { msg.className = 'msg erro'; msg.textContent = 'O CPF precisa ter 11 dígitos.'; return; } }
+        if (tipo === 'cpf' && v != null) {
+          v = v.replace(/\D/g, '');
+          const erroCpf = v.length !== 11 ? 'O CPF precisa ter 11 dígitos.' : v !== base.cpf && !cpfValido(v) ? 'CPF inválido: confira os números (os dois últimos dígitos não batem).' : '';
+          if (erroCpf) { msg.className = 'msg erro'; msg.textContent = erroCpf; fm.elements.cpf.focus(); return; }
+        }
         if (tipo === 'texto' && v != null) v = v.replace(/\s+/g, ' ');
         if (nova ? (v != null && v !== false) : (v ?? null) !== (base[campo] ?? (tipo === 'bool' ? false : null))) campos[campo] = v;
       }
@@ -784,6 +799,7 @@ window.Membros = (() => {
       let cpf = String(r.cpf || '').replace(/\D/g, '') || null;
       if (cpf && (cpf.length !== 11 || new Set(cpf).size === 1)) { rev.push('cpf_invalido'); cpf = null; }
       else if (cpf && cpfs.get(cpf) > 1) rev.push('cpf_repetido');
+      if (cpf && !cpfValido(cpf)) rev.push('cpf_digito');   // mantém o número (pode ser só um dígito trocado) e marca para conferir
       if (pares.get(`${chave(r.nome)}|${r.datanascimento}`) > 1) rev.push('possivel_duplicado');
       const filhos = texto(r.qtdfilhos), cargo = texto(r.cargo), tiporec = (texto(r.tiporecebimento) || '').toUpperCase() || null;
       const sexo = (texto(r.sexo) || '').toUpperCase(), tipo = (texto(r.tipopessoa) || 'MEMBRO').toUpperCase();
