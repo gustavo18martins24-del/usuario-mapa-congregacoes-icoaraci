@@ -30,7 +30,10 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
     await p.goto(BASE); await p.waitForSelector('#tela-login:not([hidden])');
     await p.fill('#login-email', email); await p.fill('#login-senha', senha); await p.click('#btn-login');
   };
-  const sair = async () => { await p.locator('.btn-sair:visible').first().click(); await p.waitForTimeout(500); };
+  const sair = async () => {   // "Sair" fica no Início
+    if (!(await p.locator('.btn-sair:visible').count())) { await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForSelector('#tela-inicio:not([hidden])'); }
+    await p.locator('.btn-sair:visible').first().click(); await p.waitForTimeout(500);
+  };
 
   await p.goto(BASE); await p.waitForTimeout(800);
   confere(await p.isVisible('#tela-login') && !(await p.isVisible('#app')), 'sem login: só a tela de login aparece');

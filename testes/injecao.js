@@ -35,11 +35,11 @@ const conf = { origem: 'selfmaster', ano, meses_conferidos: [1], registros: [{ a
   const ir = async (r) => { await p.evaluate((x) => { location.hash = x; }, r); await p.waitForTimeout(1000); };
   const clicarTudo = async (sel) => { for (const el of await p.$$(sel)) { if (await el.isVisible()) { await el.click().catch(() => {}); await p.waitForTimeout(250); } } };
   await p.goto(BASE); await p.fill('#login-email', 'adm@t'); await p.fill('#login-senha', 'segredo1'); await p.click('#btn-login'); await p.waitForTimeout(2000);
-  await ir('#membros/triagem'); await p.setInputFiles('#mb-arquivo', arq);
+  await ir('#admin/importar'); await p.setInputFiles('#mb-arquivo', arq);
   await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-imp-txt')?.textContent || ''), null, { timeout: 15000 });
   console.log('importação:', await p.textContent('#mb-imp-txt'));
   await p.waitForTimeout(3000);
-  await clicarTudo('[data-pend]'); await ir('#membros/triagem');
+  await ir('#membros/triagem'); await clicarTudo('[data-pend]'); await ir('#membros/triagem');
   // ficha com todas as abas
   await ir('#membros/1');
   for (const a of ['dados', 'igreja', 'historico', 'funcoes', 'alteracoes']) { await p.click(`[data-aba=${a}]`).catch(() => {}); await p.waitForTimeout(300); }
@@ -57,7 +57,7 @@ const conf = { origem: 'selfmaster', ano, meses_conferidos: [1], registros: [{ a
   await p.click('.rel-card [data-rel=cobrar]').catch(() => {}); await p.waitForTimeout(300); await p.click('#cob-fechar').catch(() => {});
   await p.fill('#rel-busca', P('relbusca')).catch(() => {}); await p.waitForTimeout(400);
   // usuários, início
-  await ir('#usuarios'); await ir('#inicio');
+  await ir('#admin/usuarios'); await ir('#admin/importar'); await ir('#admin/congregacoes'); await ir('#inicio');
   // mapa: lista, ficha da congregação (todas as abas), análise, cadastro
   await ir('#mapa'); await p.waitForTimeout(1500);
   await p.$$eval('#lista details', (ds) => ds.forEach((d) => { d.open = true; }));
@@ -79,7 +79,7 @@ const conf = { origem: 'selfmaster', ano, meses_conferidos: [1], registros: [{ a
   if (nova) { await nova.waitForTimeout(4000); xImp = await nova.evaluate(() => window.__x || []); await nova.close(); }
   // pendente
   const x = await p.evaluate(() => window.__x || []);
-  await p.locator('.btn-sair:visible').first().click().catch(() => {}); await p.waitForTimeout(500);
+  await ir('#inicio'); await p.locator('.btn-sair:visible').first().click().catch(() => {}); await p.waitForTimeout(500);
   await p.goto(BASE); await p.fill('#login-email', 'pend@t'); await p.fill('#login-senha', 'segredo1'); await p.click('#btn-login'); await p.waitForTimeout(1500);
   const xp = await p.evaluate(() => window.__x || []);
   const exec = [...new Set([...x, ...xImp, ...xp])];

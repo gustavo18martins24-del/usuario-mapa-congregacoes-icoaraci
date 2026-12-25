@@ -196,7 +196,7 @@
     <!-- ABA: ANÁLISE -->
     <section id="aba-analise" class="aba">
       <details open>
-        <summary>📏 Distância entre duas congregações</summary>
+        <summary>Distância entre duas congregações</summary>
         <label>De <select id="dist-a"></select></label>
         <label>Para <select id="dist-b"></select></label>
         <div class="linha">
@@ -207,7 +207,7 @@
       </details>
 
       <details open>
-        <summary>🗺️ Camadas de estudo</summary>
+        <summary>Camadas de estudo</summary>
         <label class="check"><input type="checkbox" id="cam-bairros" checked> Limites dos bairros</label>
         <label class="check"><input type="checkbox" id="cam-localidades" checked> Localidades (Tapajós, Eduardo Angelim)</label>
         <label class="check"><input type="checkbox" id="cam-territorio-setor"> Território de cada setor</label>
@@ -222,7 +222,7 @@
       </details>
 
       <details open>
-        <summary>📊 Estudo demográfico (IBGE – Censo 2022)</summary>
+        <summary>Estudo demográfico (IBGE – Censo 2022)</summary>
         <label>Mapa temático por setor censitário
           <select id="tema-ibge">
             <option value="">— nenhum —</option>
@@ -242,14 +242,14 @@
       </details>
 
       <details>
-        <summary>⛪ Sedes: distância das congregações até a sede da área</summary>
+        <summary>Sedes: distância das congregações até a sede da área</summary>
         <p class="dica">Para cada área: distância média e máxima até a sede. Em <b>laranja</b> estão as congregações que ficam <b>mais perto da sede de outra área</b> do que da sua. São candidatas a revisão da divisão de áreas.</p>
         <button id="btn-sedes" class="primario">Gerar relatório</button>
         <div id="tabela-sedes"></div>
       </details>
 
       <details>
-        <summary>🧭 Congregação mais próxima de cada uma</summary>
+        <summary>Congregação mais próxima de cada uma</summary>
         <p class="dica">Pares a menos de <b>500 m</b> aparecem em laranja (possível sobreposição). Congregações a mais de <b>2 km</b> da vizinha aparecem em azul (isoladas).</p>
         <button id="btn-vizinhos" class="primario">Gerar tabela</button>
         <div id="tabela-vizinhos"></div>
@@ -260,7 +260,7 @@
     <section id="aba-cadastro" class="aba">
       <div id="progresso" class="progresso"></div>
       <details open>
-        <summary>📍 Posicionar congregações no mapa</summary>
+        <summary>Posicionar congregações no mapa</summary>
         <p class="dica">Clique em <b>Posicionar</b> e depois no ponto exato do templo. Para chegar perto, use a busca de ruas ou a camada <b>Satélite</b> (botão no canto do mapa).</p>
         <input id="busca-endereco" type="search" placeholder="Buscar rua ou local (ex.: Rua Manoel Barata)">
         <ul id="resultado-endereco" class="lista mini"></ul>
@@ -269,13 +269,13 @@
         <div id="pendentes" class="lista-areas"></div>
       </details>
       <details data-papel="admin" id="det-importar-planilha" hidden>
-        <summary>📄 Importar planilha</summary>
+        <summary>Importar planilha</summary>
         <p class="dica">Formatos .xlsx ou .csv. São reconhecidas as colunas <b>Nome</b> (ou Congregação), <b>Área</b> e, se houver, <b>Sede</b> (Sim/X), <b>Dirigente</b>, <b>Endereço</b>, <b>Lat</b> e <b>Lng</b>. Congregações que já existem são atualizadas, sem duplicar. <b>Só o que está vazio é preenchido</b>: quem já está no mapa mantém a posição, e endereço já cadastrado não é trocado.</p>
         <input type="file" id="arquivo" accept=".xlsx,.xls,.csv">
         <div id="resultado-import" class="resultado"></div>
       </details>
       <details>
-        <summary>💾 Exportar</summary>
+        <summary>Exportar</summary>
         <div class="linha">
           <button id="btn-exportar-json">Exportar .json</button>
           <button id="btn-exportar-csv">Exportar planilha .csv</button>

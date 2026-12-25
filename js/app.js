@@ -176,6 +176,16 @@
   }
 
   // ================= MAPA =================
+  // Ícones de traço (os mesmos do Início) para a ficha da congregação no mapa.
+  const fxSvg = (d) => `<svg class="fx-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const FX = {
+    pino: fxSvg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+    pessoa: fxSvg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+    sede: fxSvg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'),
+    relatorio: fxSvg('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>'),
+    grupo: fxSvg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2.2.6 3.5 2.4 3.5 5.2"/>'),
+    igreja: fxSvg('<path d="M12 2v4M10 4h4M5 21V11l7-5 7 5v10"/><path d="M10 21v-5h4v5"/>'),
+  };
   const mapa = L.map('mapa', { zoomControl: true }).setView(CENTRO, 13);
   const ruas = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
   const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
@@ -390,7 +400,7 @@
     if (ehAdmin() && typeof rel !== 'undefined' && rel.carregadoAno === anoRef() && temConferencia()) {
       const devidos = mesesDevidos(c.area), ult = mesPadrao(rel.ano), st = statusRel(c.area, ult);
       const txt = { ok: '✓ entregue', atr: '✕ atrasado', prazo: '⏳ no prazo', inc: '! lançamento incompleto', fut: '·', nc: 'ainda não conferido' }[st];
-      relHtml = `<p><span class="fx-ic">📋</span>Relatório de ${MESES[ult - 1]}: <b>${txt}</b>${devidos.length && c.area !== 'Manancial de Bênção' ? ` · <span class="fx-alerta">deve ${devidos.length} ${devidos.length === 1 ? 'mês' : 'meses'}</span>` : ''}</p>`;
+      relHtml = `<p>${FX.relatorio}Relatório de ${MESES[ult - 1]}: <b>${txt}</b>${devidos.length && c.area !== 'Manancial de Bênção' ? ` · <span class="fx-alerta">deve ${devidos.length} ${devidos.length === 1 ? 'mês' : 'meses'}</span>` : ''}</p>`;
     }
     const daArea = congregacoes.filter((x) => x.area === c.area).length;
     const infl = ibge ? acesso().filter((x) => x.prox?.c.id === c.id) : [];
@@ -410,13 +420,13 @@
         <button data-fx="info" class="on">Ficha</button><button data-fx="membros">Membros</button><button data-fx="analise">Análise</button>
       </nav>
       <section class="fx-painel" data-fx-painel="info">
-        <p><span class="fx-ic">📍</span>${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
+        <p>${FX.pino}${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
         ${c.endereco ? `<p><span class="fx-ic">🏠</span>${esc(c.endereco)}</p>` : ''}
-        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p><span class="fx-ic">👤</span>Dirigente: ${esc(c.dirigente)}</p>` : ''}
-        ${sede && sede.id !== c.id && temPos(sede) ? `<p><span class="fx-ic">⭐</span>Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
+        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
+        ${sede && sede.id !== c.id && temPos(sede) ? `<p>${FX.sede}Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
         ${relHtml}
-        ${popInfl ? `<p><span class="fx-ic">👥</span>Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
-        ${c.area !== 'Manancial de Bênção' ? `<p><span class="fx-ic">⛪</span>${daArea} ${daArea === 1 ? 'congregação' : 'congregações'} na ${esc(c.area)}</p>` : ''}
+        ${popInfl ? `<p>${FX.grupo}Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
+        ${c.area !== 'Manancial de Bênção' ? `<p>${FX.igreja}${daArea} ${daArea === 1 ? 'congregação' : 'congregações'} na ${esc(c.area)}</p>` : ''}
       </section>
       <section class="fx-painel" data-fx-painel="membros" hidden>
         ${temNum ? `<div class="fx-kpis"><div><b>${num(mem)}</b><small>membros</small></div><div><b>${num(cgd)}</b><small>congregados</small></div><div><b>${num(mem + cgd)}</b><small>total</small></div></div>
@@ -1136,6 +1146,8 @@
     const det = $('#det-importar-planilha'), alvo = $('#adm-planilha');
     [...det.children].filter((x) => x.tagName !== 'SUMMARY').forEach((x) => alvo.appendChild(x));
     det.remove();
+    const arq = $('#arquivo'), rot = document.createElement('label');   // mesmo botão das outras importações
+    rot.className = 'mb-arquivo'; arq.replaceWith(rot); rot.append(arq, Object.assign(document.createElement('span'), { textContent: 'Escolher planilha…' }));
   }
 
   // ================= GERAL =================

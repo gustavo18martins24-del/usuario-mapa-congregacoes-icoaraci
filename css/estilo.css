@@ -211,15 +211,18 @@ tr.clicavel:hover td { background: var(--fundo-2); }
 .mini-tabela td { padding: 2px 4px; }
 
 /* ===== Tema da paleta: cabeçalho, abas e ícones ===== */
-#painel header { background: var(--cabecalho); }
-#painel header h1 { color: var(--cabecalho-texto); }
-#painel header .sub { color: var(--salvia); }
-#painel header .usuario { color: var(--cabecalho-texto); }
-#painel header .usuario .etiqueta { background: var(--teal); border-color: var(--teal); color: var(--creme); }
-#painel header button.link { color: var(--mostarda); }
-#abas-principais { background: var(--cabecalho); border-bottom: 0; }
-#abas-principais button { color: #B5AC90; }
-#abas-principais button.ativa { color: var(--creme); border-bottom-color: var(--vermelho); }
+/* Painel do mapa: mesmo visual das outras telas (fundo creme, "← Início" + título, abas sublinhadas) */
+#painel { background: var(--pagina); }
+#painel header { background: var(--pagina); padding: 16px 18px 6px; }
+#painel header .topo > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+#painel header .voltar-inicio { order: 0; }
+#painel header h1 { color: var(--texto); font-size: 22px; line-height: 1.2; flex-basis: 100%; }
+#painel header .sub { color: var(--texto-2); font-size: 12.5px; flex-basis: 100%; }
+#painel header .usuario { display: none; }   /* nome e "Sair" ficam no Início */
+#abas-principais { background: var(--pagina); border-bottom: 1px solid var(--borda); padding: 0 10px; }
+#abas-principais button { color: var(--texto-2); }
+#abas-principais button.ativa { color: var(--primaria); border-bottom-color: var(--primaria); }
+.fx-ic { flex: none; color: var(--texto-2); vertical-align: -2px; margin-right: 6px; }
 .cartao h1 { color: var(--teal); }
 .abas-login button.ativa { color: var(--vinho); border-bottom-color: var(--vermelho); }
 
@@ -453,7 +456,6 @@ a.ini-card:focus-visible { outline: 3px solid var(--vermelho); outline-offset: 2
 .fx-abas button { flex: 1; border: 0; background: none; padding: 8px 4px; font: 600 12.5px system-ui; color: #6B5F4A; border-bottom: 3px solid transparent; cursor: pointer; }
 .fx-abas button.on { color: #270303; border-bottom-color: var(--cor-setor); }
 .fx-painel { padding: 10px 14px 4px; } .fx-painel p { margin: 4px 0; }
-.fx-ic { display: inline-block; width: 20px; }
 .fx-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6B5F4A; margin-top: 8px !important; }
 .fx-lista { list-style: none; margin: 2px 0 0; padding: 0; } .fx-lista li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #E9E3CC; }
 .fx-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 6px; }
@@ -669,7 +671,6 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
 }
 @media (max-width: 760px) { .mb-so-pc { display: none; } }
 
-#painel header .voltar-inicio { color: #F0806A; }
 @media (prefers-color-scheme: dark) {
   .tela { background: linear-gradient(to bottom, var(--vinho) 0, var(--vinho) min(300px, 40vh), #160304 min(300px, 40vh)); }
   .tela .cartao { box-shadow: 0 10px 30px rgba(0,0,0,.45); border: 1px solid var(--borda); }
