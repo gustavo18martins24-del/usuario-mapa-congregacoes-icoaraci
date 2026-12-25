@@ -55,8 +55,14 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '�
   await p.click('#imp-fechar');
   confere(await p.$eval('.rel-mes.on b', (x) => x.textContent) === 'dez', 'ano encerrado abre em dezembro');
   await p.click('.rel-mes[data-mes="10"]'); await p.waitForTimeout(200);
-  const col = async (i) => p.$$eval(`.rel-col:nth-child(${i}) .rel-card`, (cs) => cs.map((c) => c.dataset.area));
+  const COL = { 1: 'atr', 2: 'inc', 3: 'prazo', 4: 'ok' };
+  const col = async (i) => p.$$eval(`.rel-col[data-k=${COL[i]}] .rel-card`, (cs) => cs.map((c) => c.dataset.area));
   const atr = await col(1), inc = await col(2), ok = await col(4);
+  confere(await p.locator('.rel-col[data-k=prazo]').count() === 0, 'coluna vazia ("No prazo") não aparece');
+  confere(!(await p.$eval('.rel-ok', (d) => d.open)) && (await p.textContent('.rel-ok summary')).includes('Ver as 32 áreas'), 'Entregues vem fechada ("Ver as 32 áreas")');
+  await p.click('.rel-ok summary'); await p.waitForTimeout(150);
+  confere(await p.isVisible('.rel-card[data-area="Área 1"]'), 'abrir Entregues mostra as áreas');
+  await p.click('.rel-ok summary'); await p.waitForTimeout(150);
   confere(atr.includes('Área 9') && atr.includes('Manancial de Bênção') && atr.length === 2, `outubro: atrasadas = Área 9 e Manancial (${atr.join(', ')})`);
   confere(inc.length === 1 && inc[0] === 'Área 12', 'outubro: Área 12 em "conferir lançamento"');
   confere(ok.length === 32, `outubro: 32 entregues (${ok.length})`);
@@ -76,6 +82,7 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '�
   confere((await p.textContent('#conf-detalhe')).includes('Castelo Forte'), 'conferir mostra as congregações faltando');
   await p.click('#conf-entregue'); await p.waitForTimeout(500);
   confere((await col(4)).includes('Área 12'), 'marcar à mão: Área 12 vai para Entregues');
+  await p.click('.rel-col[data-k=ok] .rel-ok summary'); await p.waitForTimeout(150);
   await p.click('.rel-card[data-area="Área 12"] [data-rel=desmarcar]'); await p.waitForTimeout(500);
   confere((await col(1)).includes('Área 12'), 'desmarcar: Área 12 volta a atrasada');
   // reimportar substitui (upsert)

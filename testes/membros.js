@@ -100,6 +100,7 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere((await p.textContent('#mb-resumo')).includes('7 fichas') && (await p.textContent('#mb-nfiltros')) === '1', 'filtro situação "todas" + contador no botão');
   await p.selectOption('[data-f=area]', 'Área 6'); await p.waitForTimeout(500);
   confere((await nomesLista()).sort().join() === 'Carla Demo Reis,Carlos Demo Reis,João Fictício da Silva', 'filtro por área');
+  confere((await p.textContent('#mb-chips')).includes('Área 6'), 'filtro valendo aparece como etiqueta abaixo da busca');
   const idCong = (nome) => estadoInicial.congregacoes.find((c) => c.nome === nome).id;
   await p.selectOption('[data-f=cong]', idCong('Betânia')); await p.waitForTimeout(600);
   confere((await nomesLista()).join() === 'João Fictício da Silva' && await p.inputValue('[data-f=cong]') === idCong('Betânia'), `filtro por congregação (${(await nomesLista()).join()})`);
@@ -109,7 +110,8 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await p.click('#mb-ver-todas'); await p.waitForTimeout(600);
   confere(await p.inputValue('[data-f=situacao]') === '' && !(await p.textContent('#mb-dica-filtro')).includes('só fichas ativas'), '"Ver todas as situações" tira o filtro de ativos');
   await p.selectOption('[data-f=cong]', ''); await p.waitForTimeout(500);
-  await p.selectOption('[data-f=area]', ''); await p.waitForTimeout(500);
+  await p.click('#mb-chips [data-tirar=area]'); await p.waitForTimeout(500);
+  confere(await p.inputValue('[data-f=area]') === '' && !(await p.textContent('#mb-chips')).includes('Área 6'), '× na etiqueta tira o filtro');
   confere(await p.isHidden('#mb-dica-filtro'), 'sem filtro de lugar, sem explicação');
   // Respostas lentas não desenham por cima da tela atual
   await p.evaluate(() => { location.hash = '#membros/101'; setTimeout(() => { location.hash = '#membros'; }, 5); }); await p.waitForTimeout(1200);

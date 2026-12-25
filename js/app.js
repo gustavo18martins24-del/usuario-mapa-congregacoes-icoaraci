@@ -1050,7 +1050,7 @@
       const optsArea = areas.map((a) => `<option>${esc(a.nome)}</option>`).join('');
       el.innerHTML = ps.sort((a, b) => (a.papel !== 'pendente') - (b.papel !== 'pendente')).map((p) => `
         <div class="usuario-item${p.papel === 'pendente' ? ' pendente' : ''}" data-id="${esc(p.id)}">
-          <div><b>${esc(p.nome || '(sem nome)')}</b><br><span class="dica">${esc(p.email)}</span></div>
+          <div><b>${esc(p.nome || '(sem nome)')}</b>${p.papel === 'pendente' ? ' <span class="usu-selo">Aguardando aprovação</span>' : ''}<br><span class="dica">${esc(p.email)}</span></div>
           <div class="linha2">
             <select data-campo="papel" aria-label="Papel de ${esc(p.nome || p.email)}" ${p.id === perfil.id ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
               ${Object.entries(PAPEIS).map(([v, t]) => `<option value="${v}" ${p.papel === v ? 'selected' : ''}>${t}</option>`).join('')}
@@ -1064,6 +1064,12 @@
     const item = e.target.closest('[data-id]'); const campo = e.target.dataset.campo;
     if (!item || !campo) return;
     const valor = e.target.value || null;
+    const nome = item.querySelector('b')?.textContent || 'este usuário';
+    const eraAdmin = e.target.querySelector('option[selected]')?.value === 'admin';
+    if (campo === 'papel' && (valor === 'admin' || eraAdmin)
+        && !confirm(valor === 'admin' ? `Tornar ${nome} Admin? Admin vê e edita tudo, inclusive membros, e aprova usuários.` : `Tirar o papel de Admin de ${nome}?`)) {
+      desenharUsuarios(); return;
+    }
     if (campo === 'papel') item.querySelector('[data-campo=area]').hidden = valor !== 'editor';
     if (campo === 'papel' && valor === 'editor' && !item.querySelector('[data-campo=area]').value) { avisar('Escolha a área deste editor.'); return; }
     const campos = campo === 'area' ? { area: valor, papel: 'editor' } : { papel: valor, ...(valor === 'editor' ? { area: item.querySelector('[data-campo=area]').value } : {}) };
@@ -1205,12 +1211,26 @@
       $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">${MESES[mes - 1]} ainda não terminou. Os relatórios vencem em <b>5 de ${MESES[mes % 12]}</b>.</p>`;
       return;
     }
+    // Só as colunas que têm alguém (Atrasadas sempre aparece: "nenhuma atrasada" também é notícia).
+    // Entregues vem fechada quando há muitas: o olho vai direto para quem deve.
     const colunas = [['atr', 'Atrasadas', 'var(--terracota)'], ['inc', 'Conferir lançamento', 'var(--mostarda)'],
-                     ['prazo', 'No prazo', '#e0c67a'], ['ok', 'Entregues', 'var(--st-ok)']];
-    $('#rel-colunas').innerHTML = colunas.map(([k, titulo, cor]) => `<section class="rel-col">
-      <h2><span class="rel-pt" style="background:${cor}"></span>${titulo}<span class="rel-q">${porStatus[k].length}</span></h2>
-      ${porStatus[k].length ? ordenar(porStatus[k]).map((a) => cartaoRel(a, k)).join('') : '<p class="rel-nada">Nenhuma neste mês</p>'}</section>`).join('');
+                     ['prazo', 'No prazo', '#e0c67a'], ['ok', 'Entregues', 'var(--st-ok)']].filter(([k]) => k === 'atr' || porStatus[k].length);
+    const okAberta = rel.okAberta || q || colunas.length === 1 || porStatus.ok.length <= 4;
+    $('#rel-colunas').style.setProperty('--ncol', colunas.length);
+    $('#rel-colunas').innerHTML = colunas.map(([k, titulo, cor]) => {
+      const n = porStatus[k].length;
+      const lista = n ? ordenar(porStatus[k]).map((a) => cartaoRel(a, k)).join('') : '<p class="rel-nada">Nenhuma área atrasada neste mês.</p>';
+      return `<section class="rel-col" data-k="${k}">
+      <h2><span class="rel-pt" style="background:${cor}"></span>${titulo}<span class="rel-q">${n}</span></h2>
+      ${k === 'ok' && n ? `<details class="rel-ok"${okAberta ? ' open' : ''}><summary>${okAberta ? 'Esconder' : `Ver as ${n} áreas`}</summary>${lista}</details>` : lista}</section>`;
+    }).join('');
   }
+  $('#rel-colunas').addEventListener('toggle', (e) => {
+    if (!e.target.matches?.('.rel-ok')) return;
+    e.target.querySelector('summary').textContent = e.target.open ? 'Esconder' : `Ver as ${e.target.querySelectorAll('.rel-card').length} áreas`;
+  }, true);
+  // Lembra a escolha da pessoa (abrir/fechar Entregues) ao redesenhar; a abertura automática da busca não conta.
+  $('#rel-colunas').addEventListener('click', (e) => { const d = e.target.closest('.rel-ok > summary')?.parentElement; if (d) rel.okAberta = !d.open; });
   function cartaoRel(a, k) {
     const devidos = mesesDevidos(a.nome), mana = a.nome === SEM_COBRANCA;
     const cls = devidos.length >= 6 ? 've' : devidos.length >= 3 ? 'la' : 'am';

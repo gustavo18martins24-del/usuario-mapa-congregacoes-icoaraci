@@ -100,7 +100,7 @@ window.Membros = (() => {
   const corDe = (m) => { const c = congPorId(m.congregacao_id); return c ? ctx.COR_SETOR[ctx.setorDaArea(c.area)] || '#8a857c' : '#b3ab9c'; };
   function ondeTxt(m) {
     const c = congPorId(m.congregacao_id);
-    if (!c) return `<span class="mb-sem">${m.congregacao_origem ? `${esc(m.congregacao_origem)} (Selfmaster)` : 'Sem congregação'}</span>`;
+    if (!c) return `<span class="mb-sem">${m.congregacao_origem ? esc(m.congregacao_origem) : 'Sem congregação'}</span><small>${m.congregacao_origem ? 'não ligada · nome do Selfmaster' : 'sem congregação'}</small>`;
     const s = ctx.setorDaArea(c.area);
     return `${esc(c.nome)}<small>${esc(c.area || '')}${s ? ` · Setor ${s}` : ''}</small>`;
   }
@@ -150,6 +150,7 @@ window.Membros = (() => {
           <input type="search" id="mb-q" placeholder="Buscar por nome, código, CPF, telefone ou nome da mãe" autocomplete="off" value="${esc(est.q)}">
           <button id="mb-filtros-btn" aria-expanded="${est.filtrosAbertos}">☰ Filtros <span class="mb-badge" id="mb-nfiltros"></span></button>
         </div>
+        <div class="mb-chips" id="mb-chips"></div>
         <div class="mb-filtros" id="mb-filtros" ${est.filtrosAbertos ? '' : 'hidden'}></div>
         <p class="mb-resumo" id="mb-resumo"></p>
         <p class="mb-dica-filtro" id="mb-dica-filtro" hidden></p>
@@ -195,6 +196,28 @@ window.Membros = (() => {
     $('#mb-limpar').onclick = () => { est.f = { ...PADRAO }; est.pagina = 0; desenharFiltros(); buscar(); };
     const n = nFiltros();
     $('#mb-nfiltros').textContent = n || ''; $('#mb-nfiltros').hidden = !n;
+    desenharChips();
+  }
+  // Cada filtro valendo vira uma etiqueta à vista, com × para tirar.
+  function desenharChips() {
+    const f = est.f, cx = $('#mb-chips'); if (!cx) return;
+    const nomeCong = (id) => id === '__sem' ? 'Sem congregação' : congPorId(id)?.nome || 'Congregação';
+    const rot = {
+      situacao: (v) => FILTRO_SIT.find(([k]) => k === v)?.[1] || v,
+      tipo: (v) => v === 'MEMBRO' ? 'Só membros' : 'Só congregados',
+      setor: (v) => `Setor ${v}`, area: (v) => v, cong: nomeCong,
+      cargo: (v) => v.charAt(0) + v.slice(1).toLowerCase(), departamento: (v) => v,
+      revisar: (v) => `Pendência: ${PENDENCIAS[v] || v}`,
+    };
+    const ativos = Object.keys(rot).filter((k) => f[k]);
+    cx.innerHTML = ativos.map((k) => `<button type="button" class="mb-chip" data-tirar="${k}" title="Tirar este filtro">${esc(rot[k](f[k]))}<span aria-hidden="true">×</span></button>`).join('');
+    cx.hidden = !ativos.length;
+    cx.querySelectorAll('[data-tirar]').forEach((b) => { b.onclick = () => {
+      f[b.dataset.tirar] = '';
+      if (b.dataset.tirar === 'setor') { f.area = ''; f.cong = ''; }
+      if (b.dataset.tirar === 'area') f.cong = '';
+      est.pagina = 0; desenharFiltros(); buscar();
+    }; });
   }
 
   // Converte os filtros da tela no formato de Dados.membrosBuscar.
@@ -250,7 +273,7 @@ window.Membros = (() => {
           <span class="mb-pessoa"><span class="mb-av" style="background:${corDe(m)}">${esc(iniciais(m.nome))}${tagFoto(m, 'p')}</span>
             <span><b>${esc(m.nome)}</b><small>#${m.codigo} · ${m.tipo === 'CONGREGADO' ? 'Congregado' : 'Membro'}</small></span></span>
           <span class="mb-onde">${ondeTxt(m)}</span>
-          <span>${etqSit(m.situacao)}</span>
+          <span>${m.situacao === 'ATIVO' ? '' : etqSit(m.situacao)}</span>
           <span class="mb-cargo">${esc(m.cargo ? m.cargo.charAt(0) + m.cargo.slice(1).toLowerCase() : '')}</span>
           <span class="mb-idade">${i != null ? `${i} anos` : ''}${m.revisar?.length ? ` <span class="mb-flag" title="${esc(m.revisar.map((x) => PENDENCIAS[x] || x).join(', '))}">⚑</span>` : ''}</span>
         </a>`;
@@ -262,6 +285,7 @@ window.Membros = (() => {
       $('#mb-ant').onclick = () => { est.pagina--; buscar(); scrollTo(0, 0); };
       $('#mb-prox').onclick = () => { est.pagina++; buscar(); scrollTo(0, 0); };
     }
+    $('#mb-lista').classList.toggle('so-ativos', est.f.situacao === 'ATIVO');   // todas ativas: a coluna Situação sairia vazia
     carregarFotos($('#mb-lista'));
   }
 
@@ -380,7 +404,7 @@ window.Membros = (() => {
               ${m.selfmaster_atualizacao ? ` · Selfmaster: atualizada em ${dataBR(m.selfmaster_atualizacao)}` : ''}</p>
           </div>
         </section>
-        ${m.revisar?.length ? `<section class="mb-pendencias"><h3>⚑ Para revisar</h3>${m.revisar.map((p) => `
+        ${m.revisar?.length ? `<section class="mb-pendencias"><h3>⚑ Pendências</h3>${m.revisar.map((p) => `
           <div class="mb-pend"><div><b>${esc(PENDENCIAS[p] || p)}</b><small>${esc(DICA_PEND[p] || '')}</small></div>
           <button type="button" data-resolver="${esc(p)}">Resolvido</button></div>`).join('')}</section>` : ''}
         <nav class="mb-abas" role="tablist">${abas.map(([k, t]) => `<button role="tab" data-aba="${k}" class="${k === abaFicha ? 'ativa' : ''}">${t}</button>`).join('')}</nav>
@@ -611,6 +635,32 @@ window.Membros = (() => {
     const ligs = r.ligacoes || [], novo = avisoTriagem ? avisoTriagem.origem : null;
     $('main', tela()).innerHTML = `
       ${avisoTriagem ? `<div class="mb-aviso-ok" role="status">${avisoTriagem.html}</div>` : ''}
+      ${pend.length ? `<section class="mb-cartao"><h2>Pendências <small>${num(r.revisar)} fichas</small></h2>
+        <p class="dica">Nada é apagado: cada ficha fica marcada até alguém conferir. Toque numa pendência para ver as fichas.</p>
+        <div class="mb-pend-chips">${pend.map(([k, n]) => `<button data-pend="${esc(k)}"><b>${num(n)}</b> ${esc(PENDENCIAS[k] || k)}</button>`).join('')}</div></section>` : ''}
+      ${r.nao_reconhecidas?.length ? `<section class="mb-cartao"><h2>Congregações não reconhecidas</h2>
+        <p class="dica">Nomes que vieram do Selfmaster e não batem com as 95 congregações. Ligue cada nome à congregação certa: todas as fichas sem congregação com esse nome passam para ela (e as próximas importações também).
+          Deixe sem ligar o que não for congregação do distrito (ex.: SEM TEMPLO).</p>
+        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-tri mb-cartoes"><thead><tr><th>No Selfmaster</th><th>Fichas</th><th>Ativos</th><th>Ligar a</th><th></th></tr></thead><tbody>
+        ${r.nao_reconhecidas.map((x, i) => `<tr class="${x.ativos ? '' : 'apagada'}${x.origem === novo ? ' mb-voltou' : ''}"><td class="mb-c-tit">${esc(x.origem)}</td>
+          <td class="mb-c-num">${num(x.fichas)}<span class="mb-so-cel"> ${x.fichas === 1 ? 'ficha' : 'fichas'} · ${num(x.ativos)} ${x.ativos === 1 ? 'ativa' : 'ativas'}</span></td><td class="mb-c-num mb-c-ativos">${num(x.ativos)}</td>
+          <td class="mb-c-sel"><select data-lig="${i}" aria-label="Ligar ${esc(x.origem)} a">${opcoesCong(null, 'Escolha…')}</select></td>
+          <td class="mb-c-acao"><button data-ligar="${i}" disabled>Ligar</button></td></tr>`).join('')}
+        </tbody></table></div></section>` : ''}
+      ${ligs.length ? `<section class="mb-cartao" id="mb-ligacoes"><h2>Ligações feitas <small>${num(ligs.length)} ${ligs.length === 1 ? 'nome' : 'nomes'} do Selfmaster</small></h2>
+        <p class="dica">Cada nome do Selfmaster que você ligou a uma congregação. Ligou errado? <b>Desfazer</b> devolve as fichas para “não reconhecida” e o nome volta para a lista abaixo, para ligar de novo.</p>
+        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-cartoes mb-lig"><thead><tr><th>No Selfmaster</th><th>Ligado a</th><th>Fichas</th><th>Quando</th><th></th></tr></thead><tbody>
+        ${ligs.map((x, i) => {
+          const c = congPorId(x.congregacao_id);
+          return `<tr><td class="mb-c-tit">${esc(x.origem)}</td>
+            <td><b class="mb-c-cong">${esc(c?.nome || 'Congregação removida')}</b>${c?.area ? ` <small>${esc(c.area)}</small>` : ''}</td>
+            <td class="mb-c-num">${num((x.voltam || 0) + (x.ficam || 0))}<span class="mb-so-cel"> ${(x.voltam || 0) + (x.ficam || 0) === 1 ? 'ficha' : 'fichas'}</span></td>
+            <td class="mb-c-quando">${esc(quando(x.definido_em))}${x.definido_por ? `<small>${esc(x.definido_por)}</small>` : ''}</td>
+            <td class="mb-c-acao"><button type="button" class="mb-bt-desfazer" data-desfazer="${i}">↶ Desfazer</button></td></tr>`;
+        }).join('')}
+        </tbody></table></div></section>` : ''}
+      <details class="mb-importar" id="mb-importar"${!r.total || est.impAberto ? ' open' : ''}>
+        <summary><b>Importar do Selfmaster</b> <span>base de membros e fotos · ${r.total ? `${num(r.total)} fichas no banco` : 'nenhuma ficha ainda'}</span></summary>
       <section class="mb-cartao">
         <h2>Importar base do Selfmaster</h2>
         <p class="dica">Escolha o arquivo <b>membros_adi_consolidado.json</b>. Ele é lido aqui no seu aparelho e enviado direto para o banco protegido — não passa pelo GitHub.
@@ -629,31 +679,9 @@ window.Membros = (() => {
           <button type="button" id="mb-fotos-parar">Parar</button></div>
         <div class="mb-fotos-estat" id="mb-fotos-estat"><p class="dica">Carregando números…</p></div>
       </section>` : ''}
-      ${pend.length ? `<section class="mb-cartao"><h2>Pendências <small>${num(r.revisar)} fichas</small></h2>
-        <p class="dica">Nada é apagado: cada ficha fica marcada até alguém conferir. Toque numa pendência para ver as fichas.</p>
-        <div class="mb-pend-chips">${pend.map(([k, n]) => `<button data-pend="${esc(k)}"><b>${num(n)}</b> ${esc(PENDENCIAS[k] || k)}</button>`).join('')}</div></section>` : ''}
-      ${ligs.length ? `<section class="mb-cartao" id="mb-ligacoes"><h2>Ligações feitas <small>${num(ligs.length)} ${ligs.length === 1 ? 'nome' : 'nomes'} do Selfmaster</small></h2>
-        <p class="dica">Cada nome do Selfmaster que você ligou a uma congregação. Ligou errado? <b>Desfazer</b> devolve as fichas para “não reconhecida” e o nome volta para a lista abaixo, para ligar de novo.</p>
-        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-cartoes mb-lig"><thead><tr><th>No Selfmaster</th><th>Ligado a</th><th>Fichas</th><th>Quando</th><th></th></tr></thead><tbody>
-        ${ligs.map((x, i) => {
-          const c = congPorId(x.congregacao_id);
-          return `<tr><td class="mb-c-tit">${esc(x.origem)}</td>
-            <td><b class="mb-c-cong">${esc(c?.nome || 'Congregação removida')}</b>${c?.area ? ` <small>${esc(c.area)}</small>` : ''}</td>
-            <td class="mb-c-num">${num((x.voltam || 0) + (x.ficam || 0))}<span class="mb-so-cel"> ${(x.voltam || 0) + (x.ficam || 0) === 1 ? 'ficha' : 'fichas'}</span></td>
-            <td class="mb-c-quando">${esc(quando(x.definido_em))}${x.definido_por ? `<small>${esc(x.definido_por)}</small>` : ''}</td>
-            <td class="mb-c-acao"><button type="button" class="mb-bt-desfazer" data-desfazer="${i}">↶ Desfazer</button></td></tr>`;
-        }).join('')}
-        </tbody></table></div></section>` : ''}
-      ${r.nao_reconhecidas?.length ? `<section class="mb-cartao"><h2>Congregações não reconhecidas</h2>
-        <p class="dica">Nomes que vieram do Selfmaster e não batem com as 95 congregações. Ligue cada nome à congregação certa: todas as fichas sem congregação com esse nome passam para ela (e as próximas importações também).
-          Deixe sem ligar o que não for congregação do distrito (ex.: SEM TEMPLO).</p>
-        <div class="mb-tabela-rolagem"><table class="mb-tabela mb-tri mb-cartoes"><thead><tr><th>No Selfmaster</th><th>Fichas</th><th>Ativos</th><th>Ligar a</th><th></th></tr></thead><tbody>
-        ${r.nao_reconhecidas.map((x, i) => `<tr class="${x.ativos ? '' : 'apagada'}${x.origem === novo ? ' mb-voltou' : ''}"><td class="mb-c-tit">${esc(x.origem)}</td>
-          <td class="mb-c-num">${num(x.fichas)}<span class="mb-so-cel"> ${x.fichas === 1 ? 'ficha' : 'fichas'} · ${num(x.ativos)} ${x.ativos === 1 ? 'ativa' : 'ativas'}</span></td><td class="mb-c-num mb-c-ativos">${num(x.ativos)}</td>
-          <td class="mb-c-sel"><select data-lig="${i}" aria-label="Ligar ${esc(x.origem)} a">${opcoesCong(null, 'Escolha…')}</select></td>
-          <td class="mb-c-acao"><button data-ligar="${i}" disabled>Ligar</button></td></tr>`).join('')}
-        </tbody></table></div></section>` : ''}`;
+      </details>`;
     avisoTriagem = null;
+    $('#mb-importar').ontoggle = (e) => { if (r.total) est.impAberto = e.target.open; };
     $('#mb-arquivo').onchange = (e) => e.target.files[0] && importar(e.target.files[0]);
     if ($('#mb-fotos')) {
       mostrarNumerosFotos();
