@@ -290,6 +290,7 @@
     ibge: L.layerGroup(),
     rota: L.layerGroup().addTo(mapa),
     marcadores: L.layerGroup().addTo(mapa),
+    grupos: L.layerGroup(),
   };
   const zoomRotulos = () => {
     const z = mapa.getZoom();
@@ -369,6 +370,78 @@
       });
       m.addTo(camadas.marcadores); marcadores.set(c.id, m);
     });
+    atualizarGrupos();
+  }
+
+  // ---------- Agrupamento (prévia: ?agrupar=area ou ?agrupar=perto) ----------
+  // Afastado, os 95 marcadores se amontoam. "area": uma bolinha por área, na média das congregações dela.
+  // "perto": junta os marcadores que ficariam a menos de 56 px um do outro. Tocar numa bolinha aproxima.
+  const MODO_GRUPO = new URLSearchParams(location.search).get('agrupar') || '';
+  const ZOOM_GRUPO = 14;
+  const limitesDe = (cs) => L.latLngBounds(cs.map((c) => [c.lat, c.lng]));
+  function bolha(rotulo, n, cor, claro, titulo, apagada, legenda = String(n)) {
+    const d = Math.min(64, 34 + Math.round(Math.sqrt(n) * 6));
+    return L.divIcon({ className: '', iconSize: [d, d], iconAnchor: [d / 2, d / 2],
+      html: `<div class="bolha-grupo${claro ? ' claro' : ''}${apagada ? ' apagada' : ''}" style="width:${d}px;height:${d}px;background:${cor}" title="${esc(titulo)}">
+        <b>${esc(rotulo)}</b>${legenda ? `<small>${esc(legenda)}</small>` : ''}</div>` });
+  }
+  function atualizarGrupos() {
+    if (!MODO_GRUPO) return;
+    const agrupar = mapa.getZoom() < ZOOM_GRUPO && !$('#modo-edicao').checked && !posicionando;
+    camadas.grupos.clearLayers();
+    if (!agrupar) { if (!mapa.hasLayer(camadas.marcadores)) camadas.marcadores.addTo(mapa); mapa.removeLayer(camadas.grupos); return; }
+    mapa.removeLayer(camadas.marcadores); camadas.grupos.addTo(mapa);
+    const fs = /^\d$/.test(filtroAba) ? filtroAba : '', so = filtroAba === 'sedes';
+    const aproximar = (cs) => mapa.flyToBounds(limitesDe(cs), { ...folgaPainel(), maxZoom: 16, duration: 0.6 });
+    if (MODO_GRUPO === 'area' && mapa.getZoom() < 13) {   // bem afastado: uma bolinha por setor
+      const porSetor = new Map();
+      posicionadas().forEach((c) => { const st = setorDe(c) || 0; if (!porSetor.has(st)) porSetor.set(st, []); porSetor.get(st).push(c); });
+      for (const [setor, cs] of porSetor) {
+        const apagada = !!fs && String(setor) !== fs;
+        const lat = cs.reduce((t, c) => t + c.lat, 0) / cs.length, lng = cs.reduce((t, c) => t + c.lng, 0) / cs.length;
+        const m = L.marker([lat, lng], { icon: bolha(String(cs.length), cs.length * 3, COR_SETOR[setor] || PALETA.teal, SETOR_CLARO.has(setor),
+          `Setor ${setor} · ${cs.length} congregações`, apagada, setor ? `Setor ${setor}` : 'sem setor'), zIndexOffset: 500 });
+        m.on('click', () => aproximar(cs));
+        m.addTo(camadas.grupos);
+      }
+    } else if (MODO_GRUPO === 'area') {
+      const porArea = new Map();
+      posicionadas().forEach((c) => { if (!porArea.has(c.area)) porArea.set(c.area, []); porArea.get(c.area).push(c); });
+      for (const [area, cs] of porArea) {
+        const setor = setorDe(cs[0]), apagada = (fs && String(setor) !== fs) || (so && !cs.some((c) => c.sede_area));
+        const lat = cs.reduce((t, c) => t + c.lat, 0) / cs.length, lng = cs.reduce((t, c) => t + c.lng, 0) / cs.length;
+        const rot = area === 'Manancial de Bênção' ? 'MB' : numeroArea(area);
+        const m = L.marker([lat, lng], { icon: bolha(rot, cs.length, COR_SETOR[setor] || PALETA.teal, SETOR_CLARO.has(setor),
+          `${area} · ${cs.length} ${cs.length === 1 ? 'congregação' : 'congregações'}`, apagada), zIndexOffset: apagada ? 0 : 500 });
+        m.bindTooltip(`<b>${esc(area)}</b><br>${cs.length} ${cs.length === 1 ? 'congregação' : 'congregações'}${setor ? ` · Setor ${setor}` : ''}`, { direction: 'top', offset: [0, -18] });
+        m.on('click', () => aproximar(cs));
+        m.addTo(camadas.grupos);
+      }
+    } else {
+      // por proximidade, em pixels na tela atual
+      const pts = posicionadas().map((c) => ({ c, p: mapa.latLngToLayerPoint([c.lat, c.lng]) }));
+      const usados = new Set();
+      for (const a of pts) {
+        if (usados.has(a)) continue;
+        const grupo = pts.filter((b) => !usados.has(b) && a.p.distanceTo(b.p) < 56);
+        grupo.forEach((b) => usados.add(b));
+        if (grupo.length === 1) { marcadores.get(a.c.id)?.addTo(camadas.grupos); continue; }
+        const cs = grupo.map((g) => g.c);
+        const setores = new Set(cs.map(setorDe)), setor = setores.size === 1 ? [...setores][0] : null;
+        const lat = cs.reduce((t, c) => t + c.lat, 0) / cs.length, lng = cs.reduce((t, c) => t + c.lng, 0) / cs.length;
+        const m = L.marker([lat, lng], { icon: bolha(String(cs.length), cs.length, setor ? COR_SETOR[setor] : PALETA.teal, setor && SETOR_CLARO.has(setor),
+          `${cs.length} congregações`, false, ''), zIndexOffset: 500 });
+        m.bindTooltip(`${cs.length} congregações: ${cs.slice(0, 5).map((c) => esc(c.nome)).join(', ')}${cs.length > 5 ? '…' : ''}`, { direction: 'top', offset: [0, -18] });
+        m.on('click', () => aproximar(cs));
+        m.addTo(camadas.grupos);
+      }
+    }
+  }
+  mapa.on('zoomend', atualizarGrupos);
+  // Abrir a ficha de uma congregação sempre mostra os marcadores (mesmo se o mapa ainda estiver afastado).
+  function abrirPopup(id) {
+    if (MODO_GRUPO && !mapa.hasLayer(camadas.marcadores)) { camadas.grupos.clearLayers(); mapa.removeLayer(camadas.grupos); camadas.marcadores.addTo(mapa); }
+    marcadores.get(id)?.openPopup();
   }
   // Foto do supervisor: reduzida no próprio navegador (até 240 px, JPEG) e guardada na tabela de áreas.
   function escolherFoto(area, popup) {
@@ -556,7 +629,7 @@
   function irPara(c) {
     if (!temPos(c)) return;
     mapa.flyTo([c.lat, c.lng], Math.max(mapa.getZoom(), 16));
-    setTimeout(() => marcadores.get(c.id)?.openPopup(), 400);
+    setTimeout(() => abrirPopup(c.id), 400);
     if (innerWidth <= 760) $('#painel').classList.add('oculto');
   }
   function cliqueLista(e) {
@@ -660,7 +733,7 @@
       await salvarCongregacao({ ...c, lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) }, { recalcularBairro: true });
       const b = bairroDe({ lat: e.latlng.lat, lng: e.latlng.lng });
       avisar(b === 'Fora dos bairros mapeados' ? `${c.nome} posicionada (fora dos bairros mapeados).` : `${c.nome} posicionada no bairro ${b}.`);
-      marcadores.get(c.id)?.openPopup();
+      abrirPopup(c.id);
     } catch { /* aviso já exibido */ }
   });
   function desenharPendentes() {
