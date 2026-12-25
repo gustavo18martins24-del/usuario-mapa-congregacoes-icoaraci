@@ -262,7 +262,7 @@ window.Membros = (() => {
     const vt = $('#mb-ver-todas'); if (vt) vt.onclick = () => { est.f.situacao = ''; est.pagina = 0; desenharFiltros(); buscar(); };
     if (!linhas.length) {
       $('#mb-lista').innerHTML = r && !r.total && ehAdmin()
-        ? '<div class="mb-vazio"><p>A base de membros ainda não foi importada.</p><a class="mb-botao primario" href="#membros/triagem">Importar base do Selfmaster</a></div>'
+        ? '<div class="mb-vazio"><p>A base de membros ainda não foi importada.</p><a class="mb-botao primario" href="#admin/importar">Importar base do Selfmaster</a></div>'
         : '<div class="mb-vazio"><p>Nenhuma ficha encontrada.</p></div>';
       $('#mb-pag').innerHTML = ''; return;
     }
@@ -368,13 +368,22 @@ window.Membros = (() => {
     if (tipo === 'cong') return ondeTxt(m);
     return esc(v);
   }
+  // Ficha limpa: só o que está preenchido; os vazios viram uma linha "Sem dados" e cada bloco tem seu lápis.
   function grupoLeitura(id) {
     const [, titulo, cs] = GRUPOS.find((g) => g[0] === id);
-    const linhas = cs.filter(([campo]) => campo !== 'nome').map((c) => {
+    const cheios = [], vazios = [], sims = [];
+    for (const c of cs) {
+      if (c[0] === 'nome') continue;
+      if (c[2] === 'bool') { if (ficha[c[0]]) sims.push(c[1]); continue; }
       const v = valorLeitura(c, ficha[c[0]], ficha);
-      return `<div class="mb-campo${v ? '' : ' vazio'}"><dt>${esc(c[1])}</dt><dd>${v || '—'}</dd></div>`;
-    }).join('');
-    return `<section class="mb-grupo"><h3>${esc(titulo)}</h3><dl>${linhas}</dl></section>`;
+      if (v) cheios.push(`<div class="mb-campo"><dt>${esc(c[1])}</dt><dd>${v}</dd></div>`); else vazios.push(c[1]);
+    }
+    const lapis = `<button type="button" class="mb-lapis" data-editar-grupo="${id}" aria-label="Editar ${esc(titulo)}" title="Editar só este bloco">✎ Editar</button>`;
+    return `<section class="mb-grupo"><h3>${esc(titulo)}${lapis}</h3>
+      ${cheios.length ? `<dl>${cheios.join('')}</dl>` : ''}
+      ${sims.length ? `<p class="mb-sims">${sims.map((t) => `<span>✓ ${esc(t)}</span>`).join('')}</p>` : ''}
+      ${vazios.length ? `<p class="mb-sem-dados">${cheios.length || sims.length ? 'Sem dados' : 'Nada preenchido'}: ${vazios.map(esc).join(', ')} · <button type="button" class="mb-link" data-editar-grupo="${id}">preencher</button></p>` : ''}
+    </section>`;
   }
 
   function desenharFicha() {
@@ -457,6 +466,7 @@ window.Membros = (() => {
     const cpfBtn = $('#mb-cpf-ver');
     if (cpfBtn) cpfBtn.onclick = () => { const s = $('#mb-cpf'), aberto = cpfBtn.textContent === 'ocultar';
       s.textContent = aberto ? mascCPF(ficha.cpf) : fmtCPF(ficha.cpf); cpfBtn.textContent = aberto ? 'mostrar' : 'ocultar'; };
+    $$('[data-editar-grupo]', alvo).forEach((b) => { b.onclick = () => editarFicha(ficha, b.dataset.editarGrupo); });
     const novoEv = $('#mb-ev-form');
     if (novoEv) novoEv.onsubmit = salvarEvento;
     const btnEv = $('#mb-ev-abrir');
@@ -553,21 +563,22 @@ window.Membros = (() => {
     return `<label class="${campo === 'nome' || campo === 'endereco' || campo === 'congregacao_id' ? 'largo' : ''}">${esc(rot)}${ctl}</label>`;
   }
 
-  function editarFicha(m) {
+  function editarFicha(m, so = null) {
+    const grupos = so ? GRUPOS.filter((g) => g[0] === so) : GRUPOS;
     const nova = !m, base = m || { tipo: 'MEMBRO', situacao: 'ATIVO', congregacao_id: ehAdmin() ? null : congsPermitidas()[0]?.id };
     const d = dialogo(`<form method="dialog" class="mb-dlg-form">
-      <h2>${nova ? 'Nova ficha' : `Editar ficha <small>🔒 Código ${m.codigo}</small>`}</h2>
+      <h2>${nova ? 'Nova ficha' : so ? `${esc(grupos[0][1])} <small>${esc(m.nome)} · 🔒 ${m.codigo}</small>` : `Editar ficha <small>🔒 Código ${m.codigo}</small>`}</h2>
       ${nova ? '<p class="dica">O código é gerado automaticamente (a partir de 23357) e nunca muda.</p>' : ''}
-      ${GRUPOS.map(([, titulo, cs]) => `<fieldset><legend>${esc(titulo)}</legend><div class="mb-dlg-grade">${cs.map((c) => campoForm(c, base[c[0]])).join('')}</div></fieldset>`).join('')}
+      ${grupos.map(([, titulo, cs]) => `<fieldset${so ? ' class="so-um"' : ''}><legend>${esc(titulo)}</legend><div class="mb-dlg-grade">${cs.map((c) => campoForm(c, base[c[0]])).join('')}</div></fieldset>`).join('')}
       <p class="msg" id="mb-dlg-msg"></p>
       <div class="mb-dlg-acoes"><button type="button" data-fechar>Cancelar</button><button type="submit" class="primario">${nova ? 'Criar ficha' : 'Salvar'}</button></div>
     </form>`);
-    d.classList.add('mb-dlg-grande');
+    if (!so) d.classList.add('mb-dlg-grande');
     $('form', d).onsubmit = async (e) => {
       e.preventDefault();
       const fm = e.target, msg = $('#mb-dlg-msg', d);
       const campos = {};
-      for (const [, , cs] of GRUPOS) for (const [campo, , tipo] of cs) {
+      for (const [, , cs] of grupos) for (const [campo, , tipo] of cs) {
         const el = fm.elements[campo];
         let v = tipo === 'bool' ? el.checked : el.value.trim();
         if (tipo !== 'bool' && v === '') v = null;
@@ -659,8 +670,32 @@ window.Membros = (() => {
             <td class="mb-c-acao"><button type="button" class="mb-bt-desfazer" data-desfazer="${i}">↶ Desfazer</button></td></tr>`;
         }).join('')}
         </tbody></table></div></section>` : ''}
-      <details class="mb-importar" id="mb-importar"${!r.total || est.impAberto ? ' open' : ''}>
-        <summary><b>Importar do Selfmaster</b> <span>base de membros e fotos · ${r.total ? `${num(r.total)} fichas no banco` : 'nenhuma ficha ainda'}</span></summary>
+      ${!r.total ? `<section class="mb-cartao"><h2>A base de membros ainda não foi importada</h2>
+        <p class="dica">A importação do Selfmaster (base de membros e fotos) fica em <b>Administração</b>.</p>
+        <a class="mb-botao primario" href="#admin/importar">Ir para Importações ›</a></section>` : ''}`;
+    avisoTriagem = null;
+    $$('[data-desfazer]').forEach((b) => { b.onclick = () => confirmarDesfazer(ligs[b.dataset.desfazer]); });
+    $$('[data-pend]').forEach((b) => { b.onclick = () => { est.f = { situacao: '', revisar: b.dataset.pend }; est.q = ''; est.pagina = 0; est.filtrosAbertos = true; location.hash = '#membros'; }; });
+    $$('[data-lig]').forEach((s) => { s.onchange = () => { $(`[data-ligar="${s.dataset.lig}"]`).disabled = !s.value; }; });
+    $$('[data-ligar]').forEach((b) => {
+      b.onclick = async () => {
+        const x = r.nao_reconhecidas[b.dataset.ligar], cid = $(`[data-lig="${b.dataset.ligar}"]`).value, c = congPorId(cid);
+        if (!confirm(`Ligar ${x.fichas} ficha(s) de “${x.origem}” à congregação ${c?.nome}?`)) return;
+        b.disabled = true;
+        try { const n = await Dados.ligarCongregacao(x.origem, cid); ctx.avisar(`${n} ficha(s) ligadas a ${c?.nome}.`); abrirTriagem(); }
+        catch (e) { ctx.avisar(e.message, 'erro'); b.disabled = false; }
+      };
+    });
+  }
+
+  // ================= ADMINISTRAÇÃO › IMPORTAÇÕES =================
+  let caixaImport = null;
+  async function desenharImportacoes(caixa) {
+    caixaImport = caixa;
+    caixa.innerHTML = '<p class="mb-carregando">Carregando…</p>';
+    const r = await carregarResumo() || { total: 0 };
+    if (caixaImport !== caixa || !caixa.isConnected) return;
+    caixa.innerHTML = `
       <section class="mb-cartao">
         <h2>Importar base do Selfmaster</h2>
         <p class="dica">Escolha o arquivo <b>membros_adi_consolidado.json</b>. Ele é lido aqui no seu aparelho e enviado direto para o banco protegido — não passa pelo GitHub.
@@ -678,27 +713,12 @@ window.Membros = (() => {
         <div id="mb-fotos-imp" hidden><div class="mb-progresso"><span id="mb-fotos-barra"></span></div><p id="mb-fotos-txt" class="dica"></p>
           <button type="button" id="mb-fotos-parar">Parar</button></div>
         <div class="mb-fotos-estat" id="mb-fotos-estat"><p class="dica">Carregando números…</p></div>
-      </section>` : ''}
-      </details>`;
-    avisoTriagem = null;
-    $('#mb-importar').ontoggle = (e) => { if (r.total) est.impAberto = e.target.open; };
+      </section>` : ''}`;
     $('#mb-arquivo').onchange = (e) => e.target.files[0] && importar(e.target.files[0]);
     if ($('#mb-fotos')) {
       mostrarNumerosFotos();
       $('#mb-fotos-pasta').onchange = (e) => e.target.files.length && enviarFotos([...e.target.files]);
     }
-    $$('[data-desfazer]').forEach((b) => { b.onclick = () => confirmarDesfazer(ligs[b.dataset.desfazer]); });
-    $$('[data-pend]').forEach((b) => { b.onclick = () => { est.f = { situacao: '', revisar: b.dataset.pend }; est.q = ''; est.pagina = 0; est.filtrosAbertos = true; location.hash = '#membros'; }; });
-    $$('[data-lig]').forEach((s) => { s.onchange = () => { $(`[data-ligar="${s.dataset.lig}"]`).disabled = !s.value; }; });
-    $$('[data-ligar]').forEach((b) => {
-      b.onclick = async () => {
-        const x = r.nao_reconhecidas[b.dataset.ligar], cid = $(`[data-lig="${b.dataset.ligar}"]`).value, c = congPorId(cid);
-        if (!confirm(`Ligar ${x.fichas} ficha(s) de “${x.origem}” à congregação ${c?.nome}?`)) return;
-        b.disabled = true;
-        try { const n = await Dados.ligarCongregacao(x.origem, cid); ctx.avisar(`${n} ficha(s) ligadas a ${c?.nome}.`); abrirTriagem(); }
-        catch (e) { ctx.avisar(e.message, 'erro'); b.disabled = false; }
-      };
-    });
   }
 
   async function mostrarNumerosFotos(sit) {
@@ -908,7 +928,8 @@ window.Membros = (() => {
       txt.textContent = `Pronto: ${num(tot.membros)} fichas, ${num(tot.funcoes)} funções e ${num(tot.historico)} eventos de histórico gravados.`
         + (protegidas ? ` ${num(protegidas)} ficha(s) já editadas no app foram mantidas como estão.` : '');
       ctx.avisar('Base de membros importada.');
-      setTimeout(abrirTriagem, 2500);
+      est.resumo = null;
+      setTimeout(() => { if (caixaImport?.isConnected && !caixaImport.closest('[hidden]')) desenharImportacoes(caixaImport); }, 2500);
     } catch (e) {
       txt.className = 'msg erro';
       txt.textContent = `Não foi possível importar: ${e.message}` + (barra.style.width !== '0%' ? ' O que já foi enviado ficou gravado; escolha o arquivo de novo para continuar (não duplica).' : '');
@@ -938,6 +959,7 @@ window.Membros = (() => {
     abrir,
     resumo: () => est.resumo,
     carregarResumo,
+    desenharImportacoes,
     _normalizar: (regs, apelidos) => normalizar(regs, apelidos),   // usado nos testes
   };
 })();

@@ -30,7 +30,7 @@
     </nav>
     <label data-so="cadastrar">Nome completo<input id="login-nome" autocomplete="name"></label>
     <label data-so="entrar cadastrar recuperar">E-mail<input id="login-email" type="email" autocomplete="email" required></label>
-    <label data-so="entrar cadastrar">Senha<input id="login-senha" type="password" autocomplete="current-password" minlength="6"></label>
+    <label data-so="entrar cadastrar">Senha <small class="dica" data-so="cadastrar">(mínimo 10 caracteres)</small><input id="login-senha" type="password" autocomplete="current-password"></label>
     <button type="submit" class="primario largo" id="btn-login">Entrar</button>
     <p id="login-msg" class="msg" role="status"></p>
     <p class="dica" data-so="cadastrar">Depois de criar a conta, um administrador do distrito precisa aprovar seu acesso.</p>
@@ -61,7 +61,7 @@
   </div>
   <form id="form-nova-senha" class="cartao">
     <h1>Nova senha</h1>
-    <label>Digite a nova senha<input id="nova-senha" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label>Digite a nova senha <small class="dica">(mínimo 10 caracteres)</small><input id="nova-senha" type="password" minlength="10" required autocomplete="new-password"></label>
     <button class="primario largo">Salvar senha</button>
     <p id="nova-senha-msg" class="msg"></p>
   </form>
@@ -112,15 +112,46 @@
 </div>
 
 <!-- ============ USUÁRIOS (ferramenta, admin) ============ -->
-<div id="tela-usuarios" hidden>
+<div id="tela-admin" hidden>
   <header class="rel-topo">
     <a href="#inicio" class="voltar-inicio">← Início</a>
-    <h1>Usuários</h1>
+    <h1>Administração</h1>
     <span class="rel-esp"></span>
   </header>
-  <main class="usu-conteudo">
-    <p class="dica"><b>Leitor:</b> vê o mapa. <b>Editor:</b> edita as congregações da área dele. <b>Admin:</b> edita tudo e aprova usuários.</p>
-    <div id="lista-usuarios"></div>
+  <main class="usu-conteudo adm-conteudo">
+    <nav class="mb-abas adm-abas" role="tablist">
+      <button role="tab" data-adm="usuarios" data-so-nuvem>Usuários <span class="mb-badge" id="adm-n-pend" hidden></span></button>
+      <button role="tab" data-adm="importar">Importações</button>
+      <button role="tab" data-adm="congregacoes">Congregações</button>
+    </nav>
+    <section id="adm-usuarios" class="adm-sec">
+      <p class="dica"><b>Leitor:</b> vê o mapa. <b>Editor:</b> edita as congregações da área dele. <b>Admin:</b> edita tudo e aprova usuários.</p>
+      <div id="lista-usuarios"></div>
+    </section>
+    <section id="adm-importar" class="adm-sec" hidden>
+      <p class="dica">Tudo o que vem do Selfmaster entra por aqui. O Selfmaster nunca é alterado: o app só lê os arquivos exportados.</p>
+      <div id="adm-membros"></div>
+      <section class="mb-cartao">
+        <h2>Relatório Espiritual <small>conferência do mês</small></h2>
+        <p class="dica">Cole a conferência gerada a partir do Selfmaster. Reimportar o mesmo mês só atualiza, não duplica.</p>
+        <button type="button" class="primario" id="adm-btn-conferencia">Importar conferência</button>
+      </section>
+    </section>
+    <section id="adm-congregacoes" class="adm-sec" hidden>
+      <section class="mb-cartao" id="adm-planilha">
+        <h2>Importar planilha de congregações</h2>
+      </section>
+      <section class="mb-cartao">
+        <h2>Exportar</h2>
+        <p class="dica">Baixa a lista das congregações com área, setor, dirigente, endereço e posição no mapa.</p>
+        <div class="linha"><button type="button" id="adm-exportar-csv">Planilha .csv</button><button type="button" id="adm-exportar-json">Arquivo .json</button></div>
+      </section>
+      <section class="mb-cartao">
+        <h2>Posição no mapa</h2>
+        <p class="dica">Para pôr ou ajustar o ponto de uma congregação é preciso ver o mapa.</p>
+        <a class="mb-botao" href="#cadastro">Abrir o mapa para posicionar ›</a>
+      </section>
+    </section>
   </main>
 </div>
 
@@ -237,7 +268,7 @@
         <label class="check"><input type="checkbox" id="so-pendentes" checked> Mostrar só as que faltam posicionar</label>
         <div id="pendentes" class="lista-areas"></div>
       </details>
-      <details data-papel="admin">
+      <details data-papel="admin" id="det-importar-planilha" hidden>
         <summary>📄 Importar planilha</summary>
         <p class="dica">Formatos .xlsx ou .csv. São reconhecidas as colunas <b>Nome</b> (ou Congregação), <b>Área</b> e, se houver, <b>Sede</b> (Sim/X), <b>Dirigente</b>, <b>Endereço</b>, <b>Lat</b> e <b>Lng</b>. Congregações que já existem são atualizadas, sem duplicar. <b>Só o que está vazio é preenchido</b>: quem já está no mapa mantém a posição, e endereço já cadastrado não é trocado.</p>
         <input type="file" id="arquivo" accept=".xlsx,.xls,.csv">

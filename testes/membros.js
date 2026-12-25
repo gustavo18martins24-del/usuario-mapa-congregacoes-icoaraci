@@ -64,8 +64,8 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere(await p.isVisible('#mb-q') && await p.isHidden('#mb-filtros'), 'lista: só a busca e o botão Filtros (painel fechado)');
   confere((await p.textContent('#mb-lista')).includes('ainda não foi importada'), 'lista vazia leva à importação');
 
-  // Importação no navegador
-  await ir('#membros/triagem');
+  // Importação no navegador (Administração › Importações)
+  await ir('#admin/importar');
   await p.setInputFiles('#mb-arquivo', arqBase);
   await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-imp-txt')?.textContent || ''), null, { timeout: 15000 });
   const txtImp = await p.textContent('#mb-imp-txt');
@@ -78,7 +78,9 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere(m(107).congregacao_id === null && m(107).revisar.includes('congregacao_nao_reconhecida'), 'congregação retirada (Ágape) fica para triagem');
   confere(s.membros_alteracoes.length === 0, 'importação não conta como alteração feita no app');
 
-  await p.waitForTimeout(2800);   // a tela da triagem se redesenha sozinha
+  await p.waitForTimeout(2800);   // a área de importações se redesenha sozinha
+  confere((await p.textContent('#adm-membros')).includes('60') || (await p.textContent('#adm-membros')).includes('fichas'), 'Importações mostra os números depois de importar');
+  await ir('#membros/triagem');
   confere((await p.textContent('#tela-membros')).includes('NOME ANTIGO'), 'triagem lista congregação não reconhecida');
   await p.screenshot({ path: path.join(SAIDA, 'm1-triagem.png') });
 
@@ -141,6 +143,20 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await p.click('[data-aba=funcoes]');
   confere((await p.textContent('#mb-aba')).includes('DIÁCONO'), 'função vinda do Selfmaster');
 
+  // Ficha limpa: vazios numa linha só; lápis edita só aquele bloco
+  await p.click('[data-aba=dados]'); await p.waitForTimeout(200);
+  confere(!(await p.textContent('#mb-aba')).includes('—') && (await p.textContent('#mb-aba')).includes('Sem dados:'), 'ficha não mostra traços: campos vazios ficam em "Sem dados"');
+  await p.click('[data-editar-grupo=documentos]'); await p.waitForSelector('#mb-dlg[open]');
+  confere(await p.locator('#mb-dlg [name=cpf]').count() === 1 && await p.locator('#mb-dlg [name=nome]').count() === 0, 'lápis de Documentos abre só os documentos');
+  await p.fill('#mb-dlg [name=rg]', '1234567'); await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(800);
+  s = await estado();
+  confere(s.membros.find((x) => x.codigo === 101).rg === '1234567' && s.membros_alteracoes.filter((a) => a.codigo === 101).map((a) => a.campo).join() === 'rg', 'salvar um bloco grava só o que mudou (RG)');
+  await p.click('[data-editar-grupo=documentos]'); await p.waitForSelector('#mb-dlg[open]');
+  await p.fill('#mb-dlg [name=rg]', ''); await p.click('#mb-dlg button[type=submit]'); await p.waitForTimeout(800);
+  s = await estado();
+  await p.evaluate(() => { const e = JSON.parse(localStorage.getItem('supabase-simulado')); e.membros_alteracoes = []; localStorage.setItem('supabase-simulado', JSON.stringify(e)); });
+  await p.reload(); await p.waitForTimeout(1500);
+
   // Editar: transferir e mudar situação
   await p.click('#mb-editar'); await p.waitForSelector('#mb-dlg[open]');
   const portaVitoria = s.congregacoes.find((c) => c.nome === 'Porta da Vitória').id;
@@ -197,7 +213,7 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere((await p.textContent('.mb-cod')).includes('Código 23357'), 'ficha nova recebe o código 23357');
 
   // Reimportar não desfaz o que foi editado
-  await ir('#membros/triagem');
+  await ir('#admin/importar');
   await p.setInputFiles('#mb-arquivo', arqBase);
   await p.waitForFunction(() => /Pronto|Não foi possível/.test(document.querySelector('#mb-imp-txt')?.textContent || ''), null, { timeout: 15000 });
   confere((await p.textContent('#mb-imp-txt')).includes('mantidas como estão'), 'reimportação avisa que fichas editadas foram mantidas');
@@ -244,8 +260,8 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   fs.writeFileSync(path.join(pastaFotos, '999999.jpg'), await jpeg('#ACA183', 100, 100));      // sem ficha
   fs.writeFileSync(path.join(pastaFotos, 'relatorio.txt'), 'ignorar');
   fs.writeFileSync(path.join(pastaFotos, '106.JPG'), await jpeg('#3E6B8A', 300, 300));   // extensão em maiúsculas, como vem do Selfmaster
-  await ir('#membros/triagem'); await p.waitForTimeout(700);
-  confere((await p.textContent('#mb-fotos-estat')).includes('fichas com foto'), 'triagem mostra o cartão de fotos com os números');
+  await ir('#admin/importar'); await p.waitForTimeout(700);
+  confere((await p.textContent('#mb-fotos-estat')).includes('fichas com foto'), 'Importações mostra o cartão de fotos com os números');
   const editadoAntes = Object.fromEntries((await estado()).membros.map((x) => [x.codigo, x.atualizado_por]));
   await p.setInputFiles('#mb-fotos-pasta', pastaFotos);
   await p.waitForFunction(() => /Pronto|Parado|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
@@ -314,7 +330,9 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await ir('#membros/102');
   confere((await p.textContent('#tela-membros')).includes('fora da sua área'), 'editor não abre ficha de outra área pelo endereço');
   await ir('#membros/triagem');
-  confere(!(await p.isVisible('#mb-arquivo')), 'editor não abre a triagem/importação');
+  confere(!(await p.isVisible('#mb-pend-chips')) && !(await p.isVisible('.mb-tri')), 'editor não abre a triagem');
+  await ir('#admin/importar');
+  confere(await p.isHidden('#tela-admin') && await p.locator('#mb-arquivo').count() === 0, 'editor não abre a importação');
   await sair();
 
   // ---------- Leitor ----------

@@ -45,21 +45,39 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   // Admin aprova o líder como editor da Área 6
   await entrar('admin@teste', 'segredo1'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1500);
   confere((await p.textContent('#ini-hoje')).includes('1 usuário aguardando aprovação'), 'início do admin: "Para hoje" mostra o usuário pendente');
-  confere(await p.locator('#ini-grade a[data-ir=usuarios]').count() === 1, 'início do admin tem o cartão Usuários');
+  confere(await p.locator('#ini-grade a[data-ir=admin]').count() === 1 && (await p.textContent('#ini-grade a[data-ir=admin]')).includes('Administração'), 'início do admin tem o cartão Administração');
   await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   confere((await p.textContent('#usuario-papel')).includes('Admin'), 'admin logado');
   confere(await p.locator('[data-aba=usuarios]').count() === 0, 'painel do mapa não tem mais a aba Usuários');
   await p.goto(p.url().replace(/#.*$/, '') + '#inicio'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(800);
-  await p.click('#ini-grade a[data-ir=usuarios]'); await p.waitForSelector('#tela-usuarios:not([hidden])'); await p.waitForTimeout(600);
-  confere(await p.isHidden('#app'), 'Usuários abre em tela própria, fora do mapa');
-  confere((await p.textContent('#tela-usuarios h1')).includes('1 aguardando'), 'tela Usuários mostra 1 pendente');
+  await p.click('#ini-grade a[data-ir=admin]'); await p.waitForSelector('#tela-admin:not([hidden])'); await p.waitForTimeout(600);
+  confere(await p.isHidden('#app') && p.url().endsWith('#admin/usuarios'), 'Administração abre em tela própria, na aba Usuários');
+  confere((await p.textContent('#adm-n-pend')) === '1' && (await p.textContent('.usuario-item.pendente')).includes('Aguardando aprovação'), 'aba Usuários mostra 1 pendente');
+  await p.click('[data-adm=importar]'); await p.waitForTimeout(700);
+  confere(await p.isVisible('#adm-btn-conferencia') && await p.isHidden('#lista-usuarios'), 'aba Importações: conferência do Relatório');
+  await p.click('[data-adm=congregacoes]'); await p.waitForTimeout(300);
+  confere(await p.locator('#adm-planilha #arquivo').count() === 1 && await p.locator('#aba-cadastro #arquivo').count() === 0, 'importar planilha saiu do mapa e está em Administração › Congregações');
+  await p.click('[data-adm=usuarios]'); await p.waitForTimeout(500);
+  await p.evaluate(() => { location.hash = '#usuarios'; }); await p.waitForTimeout(500);
+  confere(p.url().endsWith('#admin/usuarios'), 'endereço antigo #usuarios leva à Administração');
   const item = p.locator('.usuario-item', { hasText: 'lider@teste' });
   await item.locator('[data-campo=papel]').selectOption('editor');
   await item.locator('[data-campo=area]').selectOption('Área 6'); await p.waitForTimeout(500);
   const est = await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado')).perfis.find((x) => x.email === 'lider@teste'));
   confere(est.papel === 'editor' && est.area === 'Área 6', 'admin aprovou o líder como editor da Área 6');
+  // Tornar alguém Admin pede confirmação (aqui recusada: nada muda)
+  p.removeAllListeners('dialog'); p.once('dialog', (d) => d.dismiss());
+  await item.locator('[data-campo=papel]').selectOption('admin'); await p.waitForTimeout(500);
+  p.on('dialog', (d) => d.accept());
+  confere((await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado')).perfis.find((x) => x.email === 'lider@teste').papel)) === 'editor', 'tornar Admin pede confirmação (recusada: continua editor)');
+  // Sai sozinho depois de 30 minutos sem uso
+  await p.evaluate(() => localStorage.setItem('secretaria-ultima-atividade', String(Date.now() - 31 * 60 * 1000)));
+  await p.reload(); await p.waitForTimeout(1500);
+  confere(await p.isVisible('#tela-login') && (await p.textContent('#login-msg')).includes('30 minutos sem uso'), 'reabrir depois de 30 min parado: volta ao login com aviso');
+  await entrar('admin@teste', 'segredo1'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(800);
+  await p.goto(p.url().replace(/#.*$/, '') + '#admin/usuarios'); await p.waitForSelector('#tela-admin:not([hidden])'); await p.waitForTimeout(600);
 
-  await p.click('#tela-usuarios .voltar-inicio'); await p.waitForSelector('#tela-inicio:not([hidden])');
+  await p.click('#tela-admin .voltar-inicio'); await p.waitForSelector('#tela-inicio:not([hidden])');
   await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   // Admin posiciona Templo Central e define sede da Área 4
   await p.click('[data-aba=cadastro]');
@@ -75,11 +93,11 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   // Editor da Área 6: só edita a própria área
   await entrar('lider@teste', 'segredo2'); await p.waitForSelector('#tela-inicio:not([hidden])'); await p.waitForTimeout(1500);
   confere((await p.textContent('#ini-hoje')).includes('da Área 6 fora do mapa'), 'início do editor: "Para hoje" mostra as da sua área');
-  confere(await p.locator('#ini-grade a[data-ir=usuarios]').count() === 0, 'editor não vê o cartão Usuários');
+  confere(await p.locator('#ini-grade a[data-ir=admin]').count() === 0, 'editor não vê o cartão Administração');
   await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   confere((await p.textContent('#usuario-papel')).includes('Editor · Área 6'), 'editor logado com a área no cabeçalho');
   await p.goto(p.url().replace(/#.*$/, '') + '#usuarios'); await p.waitForTimeout(800);
-  confere(await p.isHidden('#tela-usuarios'), 'editor não abre a tela Usuários nem pelo endereço');
+  confere(await p.isHidden('#tela-admin'), 'editor não abre a Administração nem pelo endereço');
   await p.click('#ini-grade a[data-ir=mapa]'); await p.waitForSelector('#app:not([hidden])'); await p.waitForTimeout(500);
   await p.click('[data-aba=cadastro]');
   const nomesCadastro = await p.locator('#pendentes li .nome').allTextContents();
@@ -106,7 +124,9 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
 
   // Criar conta nova
   await p.goto(BASE); await p.click('[data-modo=cadastrar]');
-  await p.fill('#login-nome', 'Ev. Novo'); await p.fill('#login-email', 'novo@teste'); await p.fill('#login-senha', 'abcdef'); await p.click('#btn-login');
+  await p.fill('#login-nome', 'Ev. Novo'); await p.fill('#login-email', 'novo@teste'); await p.fill('#login-senha', 'abcdef');
+  confere(await p.evaluate(() => !document.querySelector('#login-senha').checkValidity()), 'conta nova: senha de 6 caracteres é recusada (mínimo 10)');
+  await p.fill('#login-senha', 'abcdefghij'); await p.click('#btn-login');
   await p.waitForTimeout(800);
   confere(await p.isVisible('#tela-pendente'), 'conta criada fica aguardando aprovação');
 

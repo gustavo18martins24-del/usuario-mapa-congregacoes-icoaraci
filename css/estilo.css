@@ -336,9 +336,9 @@ a.ini-card:focus-visible { outline: 3px solid var(--vermelho); outline-offset: 2
 
 /* ===== Relatório Espiritual ===== */
 :root { --tick-fut: #E4DEC6; }
-#tela-relatorio, #tela-usuarios, #tela-membros { min-height: 100vh; min-height: 100dvh; background: var(--pagina); padding-bottom: 28px; }
-.usu-conteudo { max-width: 760px; margin: 0 auto; padding: 8px 28px; }
-#tela-usuarios .rel-topo { max-width: 760px; }   /* título alinhado com a lista */
+#tela-relatorio, #tela-admin, #tela-membros { min-height: 100vh; min-height: 100dvh; background: var(--pagina); padding-bottom: 28px; }
+.usu-conteudo { max-width: 860px; margin: 0 auto; padding: 8px 28px; }
+#tela-admin .rel-topo { max-width: 860px; }   /* título alinhado com o conteúdo */
 .usu-conteudo .usuario-item:not(.pendente) { background: var(--fundo-2, #fff); padding: 12px 14px; }
 @media (max-width: 600px) { .usu-conteudo { padding: 8px 16px; } }
 .rel-topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px 28px 2px; max-width: 1400px; margin: 0 auto; }
@@ -394,7 +394,7 @@ a.ini-card:focus-visible { outline: 3px solid var(--vermelho); outline-offset: 2
 }
 @media (prefers-color-scheme: dark) {
   :root { --tick-fut: #45160F; }
-  #tela-relatorio, #tela-usuarios, #tela-membros { background: var(--pagina); }
+  #tela-relatorio, #tela-admin, #tela-membros { background: var(--pagina); }
   .rel-mes, .rel-card, .rel-q { background: var(--fundo-2); } .rel-col { background: #1F0404; }
   .rel-barra { background: #45160F; } .rel-btn { background: transparent; }
   .rel-mes.on { background: var(--creme); color: var(--carvao); } .rel-mes.on small { color: #6B5F4A; }
@@ -549,9 +549,16 @@ dialog.mb-dlg-foto { width: auto; max-width: min(520px, calc(100vw - 24px)); }
 .mb-dica-filtro a, .mb-dica-filtro .mb-link { color: var(--primaria); font-weight: 600; }
 .mb-abas.mais { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .mb-abas button.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
-.mb-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-.mb-grupo { background: var(--fundo); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; }
-.mb-grupo h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-2); }
+.mb-grupos { columns: 2 340px; column-gap: 14px; }   /* blocos se encaixam, sem buracos */
+.mb-grupo { background: var(--fundo); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; break-inside: avoid; margin-bottom: 14px; }
+.mb-grupo h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-2); }
+.mb-lapis { border: 0; background: none; padding: 2px 6px; margin: -2px -6px; font: inherit; font-size: 12.5px; text-transform: none; letter-spacing: 0; color: var(--primaria); font-weight: 600; border-radius: 6px; }
+.mb-lapis:hover { background: var(--fundo-2); }
+.mb-sem-dados { margin: 8px 0 0; font-size: 12.5px; color: var(--texto-2); }
+.mb-grupo dl + .mb-sem-dados, .mb-sims + .mb-sem-dados { padding-top: 8px; border-top: 1px dashed var(--borda); }
+.mb-sims { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.mb-sims span { padding: 2px 9px; border-radius: 999px; background: var(--fundo-2); font-size: 12.5px; }
+fieldset.so-um { border: 0; padding: 0; margin: 0; } fieldset.so-um legend { display: none; }
 .mb-grupo dl { margin: 0; }
 .mb-campo { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--fundo-2); }
 .mb-campo:first-child { border-top: 0; } .mb-campo dt { color: var(--texto-2); font-size: 13px; } .mb-campo dd { margin: 0; overflow-wrap: anywhere; }
@@ -645,7 +652,7 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
   .mb-linha > span:nth-child(3) { grid-row: 1; grid-column: 2; }
   .mb-cargo { display: none; } .mb-idade { grid-row: 2; grid-column: 2; text-align: right; }
   .mb-campo { grid-template-columns: 120px 1fr; }
-  .mb-grupos { grid-template-columns: 1fr; }
+  .mb-grupos { columns: 1; }
   .mb-aba-topo { flex-direction: column; align-items: stretch; }
   .mb-topo-ficha .mb-av.grande { width: 48px; height: 48px; font-size: 17px; }
   .mb-topo-ficha button.mb-av.grande { width: 76px; height: 76px; font-size: 24px; border-radius: 14px; }
@@ -692,14 +699,6 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
 .mb-chip span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--fundo-2); color: var(--texto-2); font-size: 14px; line-height: 1; }
 .mb-chip:hover span { background: var(--primaria); color: #fff; }
 
-/* Triagem: importações juntas, no fim */
-.mb-importar { border: 1px solid var(--borda); border-radius: 14px; background: var(--fundo); margin-top: 14px; }
-.mb-importar > summary { cursor: pointer; padding: 14px 16px; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.mb-importar > summary::-webkit-details-marker { display: none; }
-.mb-importar > summary::before { content: '▸'; color: var(--texto-2); }
-.mb-importar[open] > summary::before { content: '▾'; }
-.mb-importar > summary span { color: var(--texto-2); font-size: 13px; }
-.mb-importar > .mb-cartao { margin: 0 10px 10px; }
 
 /* Início: módulos que ainda não existem ficam discretos */
 #tela-inicio .ini-card.breve { background: transparent; border: 1.5px dashed rgba(60, 40, 20, .28); box-shadow: none; }
@@ -714,3 +713,10 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
   .mb-lista.so-ativos .mb-cab-lista, .mb-lista.so-ativos .mb-linha { grid-template-columns: minmax(220px, 2.2fr) minmax(160px, 1.6fr) 110px 80px; }
   .mb-lista.so-ativos .mb-cab-lista > :nth-child(3), .mb-lista.so-ativos .mb-linha > :nth-child(3) { display: none; }
 }
+
+/* Administração */
+.adm-abas { margin: 4px 0 16px; }
+.adm-abas .mb-badge { margin-left: 4px; }
+.adm-sec > .dica:first-child { margin-top: 0; }
+#adm-planilha input[type=file] { margin: 6px 0; }
+.adm-sec .linha { display: flex; flex-wrap: wrap; gap: 8px; }

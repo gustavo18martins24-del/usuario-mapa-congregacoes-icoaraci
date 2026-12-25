@@ -102,9 +102,10 @@
   }
 
   // ================= LOGIN =================
+  const SENHA_MIN = 10;
   let modoLogin = 'entrar';
   function mostrarTela(id) {
-    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-usuarios', '#tela-membros', '#app'].forEach((t) => { $(t).hidden = t !== id; });
+    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-admin', '#tela-membros', '#app'].forEach((t) => { $(t).hidden = t !== id; });
   }
   $$('.abas-login button').forEach((b) => b.addEventListener('click', () => {
     modoLogin = b.dataset.modo;
@@ -113,6 +114,8 @@
     $('#login-senha').required = modoLogin !== 'recuperar';
     $('#login-nome').required = modoLogin === 'cadastrar';
     $('#login-senha').autocomplete = modoLogin === 'cadastrar' ? 'new-password' : 'current-password';
+    // Senha nova: no mínimo 10 caracteres. Para entrar não exige (quem já tem senha de 6 continua entrando).
+    if (modoLogin === 'cadastrar') $('#login-senha').minLength = SENHA_MIN; else $('#login-senha').removeAttribute('minlength');
     $('#btn-login').textContent = { entrar: 'Entrar', cadastrar: 'Criar conta', recuperar: 'Enviar link de recuperação' }[modoLogin];
     $('#login-msg').textContent = '';
   }));
@@ -125,6 +128,7 @@
     try {
       if (modoLogin === 'entrar') { await Dados.entrar(email, senha); await abrirApp(); }
       else if (modoLogin === 'cadastrar') {
+        if (senha.length < SENHA_MIN) throw new Error(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`);
         const r = await Dados.cadastrar($('#login-nome').value.trim(), email, senha);
         if (r.session) await abrirApp();
         else { msg.className = 'msg ok'; msg.textContent = 'Conta criada! Abra o e-mail de confirmação que enviamos e depois entre aqui.'; }
@@ -137,10 +141,39 @@
   });
   $('#form-nova-senha').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await Dados.novaSenha($('#nova-senha').value); history.replaceState(null, '', location.pathname); await abrirApp(); }
+    try {
+      if ($('#nova-senha').value.length < SENHA_MIN) throw new Error(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`);
+      await Dados.novaSenha($('#nova-senha').value); history.replaceState(null, '', location.pathname); await abrirApp(); }
     catch (err) { $('#nova-senha-msg').className = 'msg erro'; $('#nova-senha-msg').textContent = err.message; }
   });
   $$('.btn-sair').forEach((b) => b.addEventListener('click', async () => { await Dados.sair(); location.reload(); }));
+
+  // Sai sozinho depois de 30 minutos sem uso (protege CPF e endereços em computador compartilhado).
+  // A última atividade fica guardada no aparelho: vale para todas as abas e para quem reabre o app no dia seguinte.
+  const INATIVO_MS = 30 * 60 * 1000, CH_ATIV = 'secretaria-ultima-atividade';
+  const ultimaAtividade = () => +localStorage.getItem(CH_ATIV) || 0;
+  const expirou = () => ultimaAtividade() && Date.now() - ultimaAtividade() > INATIVO_MS;
+  async function sairPorInatividade() {
+    sessionStorage.setItem('secretaria-saiu-inativo', '1');
+    localStorage.removeItem(CH_ATIV);
+    try { await Dados.sair(); } catch { /* sem internet: a sessão some no próximo acesso */ }
+    location.reload();
+  }
+  function vigiarInatividade() {
+    if (Dados.modo !== 'nuvem' || vigiarInatividade.ligado) return;
+    vigiarInatividade.ligado = true;
+    let gravado = 0;
+    const marcar = () => { const t = Date.now(); if (t - gravado > 15000) { gravado = t; localStorage.setItem(CH_ATIV, String(t)); } };
+    marcar();
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, marcar, { passive: true }));
+    const conferir = () => { if (expirou()) sairPorInatividade(); };
+    setInterval(conferir, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
+  }
+  if (sessionStorage.getItem('secretaria-saiu-inativo')) {
+    sessionStorage.removeItem('secretaria-saiu-inativo');
+    $('#login-msg').className = 'msg'; $('#login-msg').textContent = 'Você saiu automaticamente depois de 30 minutos sem uso. Entre de novo.';
+  }
 
   // ================= MAPA =================
   const mapa = L.map('mapa', { zoomControl: true }).setView(CENTRO, 13);
@@ -1046,7 +1079,7 @@
     try {
       const ps = await Dados.perfis();
       const pend = ps.filter((p) => p.papel === 'pendente').length;
-      $('#tela-usuarios h1').textContent = pend ? `Usuários (${pend} aguardando)` : 'Usuários';
+      $('#adm-n-pend').textContent = pend || ''; $('#adm-n-pend').hidden = !pend;
       const optsArea = areas.map((a) => `<option>${esc(a.nome)}</option>`).join('');
       el.innerHTML = ps.sort((a, b) => (a.papel !== 'pendente') - (b.papel !== 'pendente')).map((p) => `
         <div class="usuario-item${p.papel === 'pendente' ? ' pendente' : ''}" data-id="${esc(p.id)}">
@@ -1076,6 +1109,34 @@
     try { await Dados.atualizarPerfil(item.dataset.id, campos); avisar('Usuário atualizado.'); desenharUsuarios(); }
     catch (err) { avisar(err.message, 'erro'); desenharUsuarios(); }   // volta a mostrar o que está gravado
   });
+
+  // ================= ADMINISTRAÇÃO =================
+  // Um lugar só para o que é do Admin: usuários, importações do Selfmaster e cadastro das congregações.
+  async function abrirAdmin(aba) {
+    if (!ehAdmin()) { location.hash = '#inicio'; return; }
+    const nuvem = Dados.modo === 'nuvem';
+    $$('#tela-admin [data-so-nuvem]').forEach((b) => { b.hidden = !nuvem; });
+    if (!['usuarios', 'importar', 'congregacoes'].includes(aba) || (!nuvem && aba !== 'congregacoes')) {
+      location.replace(`#admin/${nuvem ? 'usuarios' : 'congregacoes'}`); return;
+    }
+    mostrarTela('#tela-admin'); scrollTo(0, 0);
+    $$('#tela-admin [data-adm]').forEach((b) => b.classList.toggle('ativa', b.dataset.adm === aba));
+    $$('#tela-admin .adm-sec').forEach((sec) => { sec.hidden = sec.id !== `adm-${aba}`; });
+    if (aba === 'usuarios') await desenharUsuarios();
+    else if (aba === 'importar') {
+      $('#adm-importar > .dica').hidden = !nuvem;
+      if (nuvem) await Membros.desenharImportacoes($('#adm-membros'));
+    }
+  }
+  $$('#tela-admin [data-adm]').forEach((b) => b.addEventListener('click', () => { location.hash = `#admin/${b.dataset.adm}`; }));
+  $('#adm-btn-conferencia').addEventListener('click', () => $('#rel-btn-importar').click());
+  $('#adm-exportar-csv').addEventListener('click', () => $('#btn-exportar-csv').click());
+  $('#adm-exportar-json').addEventListener('click', () => $('#btn-exportar-json').click());
+  { // move a importação de planilha (dica, arquivo e resultado) do mapa para cá, com os mesmos ouvintes
+    const det = $('#det-importar-planilha'), alvo = $('#adm-planilha');
+    [...det.children].filter((x) => x.tagName !== 'SUMMARY').forEach((x) => alvo.appendChild(x));
+    det.remove();
+  }
 
   // ================= GERAL =================
   $$('#abas-principais button').forEach((b) => b.addEventListener('click', () => {
@@ -1401,7 +1462,7 @@
     const minhasFora = congregacoes.filter((c) => podeEditar(c) && !temPos(c)).length;
     const semSede = areas.filter((a) => !ESPECIAIS.includes(a.nome) && !sedeDa(a.nome)).length;
     const itens = [];
-    if (pendentesCache) itens.push(['#ACA183', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#usuarios']);
+    if (pendentesCache) itens.push(['#ACA183', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#admin/usuarios']);
     if (minhasFora) itens.push(['#FEFFC5', `${minhasFora} ${minhasFora === 1 ? 'congregação' : 'congregações'} ${papel() === 'editor' ? `da ${perfil.area} ` : ''}fora do mapa`, 'Posicionar', '#cadastro']);
     if (ehAdmin() && semSede) itens.push(['#F08A5D', `${semSede} ${semSede === 1 ? 'área' : 'áreas'} sem sede definida`, 'Ver', '#mapa']);
     const relAtual = ehAdmin() && rel.carregadoAno === anoRef();
@@ -1427,10 +1488,10 @@
         sub: rr ? `<b>${rr.emDia} de ${rr.total}</b> áreas em dia${rr.atrasadas ? ` · <b>${rr.atrasadas}</b> com atraso` : ''}` : 'Entregas por área, atrasos e cobrança' }
         : null,
       { k: 'mapa', cor: '#270303', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
-      ehAdmin() && Dados.modo === 'nuvem' && { k: 'usuarios', cor: '#7A6E52', titulo: 'Usuários',
-        sub: pendentesCache ? `<b>${pendentesCache}</b> aguardando aprovação` : 'Aprovar e gerenciar acessos', rota: '#usuarios' },
+      ehAdmin() && { k: 'usuarios', cor: '#7A6E52', titulo: 'Administração',
+        sub: pendentesCache ? `<b>${pendentesCache}</b> ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação` : 'Usuários, importações e cadastro', rota: '#admin' },
       { k: 'crianca', cor: '#ACA183', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
-      { k: 'pend', cor: '#090001', titulo: 'Pendências', sub: 'Envelopes, cartas e prazos', breve: true },
+      { k: 'pend', cor: '#090001', titulo: 'Envelopes e cartas', sub: 'Envelopes, cartas de recomendação e prazos', breve: true },
     ].filter(Boolean);
     $('#ini-grade').innerHTML = cartoes.map((c) => {
       const corpo = `<div class="ini-lin"><span class="ini-icbox" style="background:${c.cor}">${icone(c.k)}</span>${c.breve ? '<span class="etq-breve">Em breve</span>' : ''}</div>
@@ -1453,10 +1514,8 @@
     const rota = location.hash.replace('#', '');
     if (rota === 'mapa') abrirMapa('congregacoes');
     else if (rota === 'cadastro') abrirMapa('cadastro');
-    else if (rota === 'usuarios') {
-      if (!ehAdmin() || Dados.modo !== 'nuvem') { location.hash = '#inicio'; return; }
-      mostrarTela('#tela-usuarios'); await desenharUsuarios();
-    }
+    else if (rota === 'usuarios') location.replace('#admin/usuarios');   // endereço antigo
+    else if (rota === 'admin' || rota.startsWith('admin/')) await abrirAdmin(rota.split('/')[1]);
     else if (rota === 'relatorio') await abrirRelatorio();
     else if (rota === 'membros' || rota.startsWith('membros/')) { mostrarTela('#tela-membros'); scrollTo(0, 0); await Membros.abrir(rota); }
     else {
@@ -1474,6 +1533,7 @@
     if (perfil.papel === 'pendente') { $('#pendente-email').textContent = perfil.email; mostrarTela('#tela-pendente'); return; }
     if (appAberto) { navegar(); return; }
     appAberto = true;
+    vigiarInatividade();
     Membros.iniciar({ avisar, getCongregacoes: () => congregacoes, getAreas: () => areas, getPerfil: () => perfil, setorDaArea, COR_SETOR });
     const nome = perfil.nome || perfil.email;
     $('#ini-nome').textContent = nome;
@@ -1506,6 +1566,7 @@
     try {
       const sessao = await Dados.iniciar();
       if (/type=recovery/.test(location.hash)) return;   // aguarda o evento PASSWORD_RECOVERY
+      if (sessao && Dados.modo === 'nuvem' && expirou()) { await sairPorInatividade(); return; }
       if (sessao) await abrirApp(); else mostrarTela('#tela-login');
     } catch (err) {
       mostrarTela('#tela-login'); $('#login-msg').className = 'msg erro'; $('#login-msg').textContent = err.message;
