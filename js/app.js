@@ -1604,6 +1604,19 @@
   function abrirMapa(aba) {
     mostrarTela('#app');
     mapa.invalidateSize();
+    // Prévia (?abrir=todas | ?abrir=miolo): no celular, abrir mais perto em vez do distrito inteiro.
+    const ABRIR = new URLSearchParams(location.search).get('abrir');
+    if (!mapaJaAberto && ABRIR && innerWidth <= 760 && posicionadas().length > 3) {
+      let cs = posicionadas();
+      if (ABRIR === 'miolo') {   // deixa de fora as congregações mais afastadas (10% de cada lado)
+        const corte = (v) => { const o = v.slice().sort((x, y) => x - y), k = Math.floor(o.length * 0.1); return [o[k], o[o.length - 1 - k]]; };
+        const [la0, la1] = corte(cs.map((c) => c.lat)), [ln0, ln1] = corte(cs.map((c) => c.lng));
+        cs = cs.filter((c) => c.lat >= la0 && c.lat <= la1 && c.lng >= ln0 && c.lng <= ln1);
+      }
+      const snap = mapa.options.zoomSnap; mapa.options.zoomSnap = 0.25;   // enquadra sem arredondar o zoom para baixo
+      const pn = $('#painel'), cobre = pn.classList.contains('oculto') ? 0 : Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top);
+      mapa.fitBounds(limitesDe(cs).pad(0.05), { paddingTopLeft: [10, 60], paddingBottomRight: [10, cobre + 30], animate: false }); mapa.options.zoomSnap = snap; mapaJaAberto = true;
+    }
     if (!mapaJaAberto && MODO_GRUPO === 'pontos' && posicionadas().length > 1) { mapa.fitBounds(limitesDe(posicionadas()).pad(0.08), folgaPainel()); mapaJaAberto = true; }
     if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), folgaPainel()); mapaJaAberto = true; }
     const botao = aba && $(`#abas-principais [data-aba="${aba}"]`);
