@@ -25,7 +25,11 @@ e.areas.forEach((a) => { for (let m = 1; m <= 12; m++) {
 reg.push({ area: 'Área 12', mes: 10, status: 'lancamento_incompleto', lancadas: ['Porta de Jerusalém'], faltando: ['Vale do Louvor', 'Castelo Forte'] });
 reg.push({ area: 'Área 99', mes: 1, status: 'entregue' });
 const conf2025 = { gerado_em: '2026-01-06T09:00:00-03:00', origem: 'selfmaster', ano: 2025, meses_conferidos: [...Array(12).keys()].map((i) => i + 1), registros: reg, nao_reconhecidas: ['IGREJA NOVA X'] };
-const anoAtual = new Date().getFullYear();
+const hojeT = new Date();
+const anoAtual = hojeT.getMonth() === 0 ? hojeT.getFullYear() - 1 : hojeT.getFullYear();   // em janeiro o app ainda olha o ano anterior
+// mês mais recente com prazo (dia 5 do mês seguinte) vencido, no ano de referência
+let ultVencido = 1; for (let m = 12; m >= 1; m--) if (hojeT > new Date(anoAtual, m, 5, 23, 59, 59)) { ultVencido = m; break; }
+const MESES_T = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const confAtual = { origem: 'selfmaster', ano: anoAtual, meses_conferidos: [1], registros: [{ area: 'Área 7', mes: 1, status: 'nao_lancado' }, { area: 'Área 1', mes: 1, status: 'entregue' }], nao_reconhecidas: [] };
 
 const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '❌'} ${msg}`); if (!ok) falhas.push(msg); };
@@ -86,6 +90,16 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '�
   const hoje = await p.textContent('#ini-hoje');
   confere(/áreas? com Relatório Espiritual atrasado/.test(hoje), 'início: "Para hoje" mostra áreas com relatório atrasado');
   confere((await p.textContent('#ini-grade a[data-ir=relatorio]')).includes('áreas em dia'), 'cartão do relatório com o resumo do ano');
+  // Meses que a conferência não cobriu: não viram atraso
+  if (ultVencido > 1) {
+    confere(hoje.includes(`de ${MESES_T[ultVencido - 1]}: conferência ainda não importada`), `início avisa que ${MESES_T[ultVencido - 1]} ainda não foi conferido`);
+    await p.goto(BASE + '#relatorio'); await p.waitForSelector('#tela-relatorio:not([hidden])'); await p.waitForTimeout(500);
+    await p.click(`.rel-mes[data-mes="${ultVencido}"]`); await p.waitForTimeout(300);
+    confere((await p.textContent('#rel-colunas')).includes('ainda não foi conferido') && (await p.textContent(`.rel-mes[data-mes="${ultVencido}"]`)).includes('a conferir'), 'mês não conferido: aviso em vez de 33 áreas atrasadas');
+    await p.click('.rel-mes[data-mes="1"]'); await p.waitForTimeout(300);
+    const deve7 = (await p.textContent('.rel-card[data-area="Área 7"] .rel-deve').catch(() => '')).trim();
+    confere(deve7 === 'deve 1', `Área 7 deve só janeiro, o único mês conferido (${deve7})`);
+  }
   await p.screenshot({ path: path.join(process.argv[2] || '.', 'teste-rel-inicio.png') });
   // busca
   await p.goto(BASE + '#relatorio'); await p.waitForSelector('#tela-relatorio:not([hidden])'); await p.selectOption('#rel-ano', '2025'); await p.waitForTimeout(400);

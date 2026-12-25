@@ -99,7 +99,15 @@ node testes/interface-online.js
 node testes/relatorio-espiritual.js
 ```
 
-O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. O terceiro roda os testes de interface (login e permissões) com o Supabase simulado.
+```bash
+node testes/membros.js
+```
+
+```bash
+node testes/injecao.js
+```
+
+O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. Os demais rodam os testes de interface com o Supabase simulado e pessoas fictícias: login e permissões, Relatório Espiritual, Membros (incluindo fotos) e segurança contra código injetado nos campos de texto.
 
 - `scripts/gerar_mapa_base.py`: gera `data/ruas_ibge_eixos.geojson` (eixo e nome oficial de cada rua) e `data/area_estudo.geojson`
 - `scripts/auditar_ruas.py`: compara os nomes do OpenStreetMap com o CNEFE 2022 (relatório de ruas divergentes)

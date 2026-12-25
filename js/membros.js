@@ -78,8 +78,9 @@ window.Membros = (() => {
   const rotulo = (campo) => CAMPO[campo]?.[1] || ROTULO_EXTRA[campo] || campo.replace(/_/g, ' ');
 
   // ---------- Utilidades de data, congregação e pessoa ----------
-  const dataBR = (iso) => iso ? iso.slice(0, 10).split('-').reverse().join('/') : '';
-  const hojeISO = () => new Date().toISOString().slice(0, 10);
+  // Datas puras (AAAA-MM-DD) são mostradas como estão; data e hora (alterações, fotos) são convertidas para o horário de Belém.
+  const dataBR = (iso) => !iso ? '' : String(iso).length > 10 ? new Date(iso).toLocaleDateString('pt-BR') : iso.split('-').reverse().join('/');
+  const hojeISO = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`; };
   function idade(iso) {
     if (!iso) return null;
     const [a, m, d] = iso.split('-').map(Number), h = new Date();
@@ -151,6 +152,7 @@ window.Membros = (() => {
         </div>
         <div class="mb-filtros" id="mb-filtros" ${est.filtrosAbertos ? '' : 'hidden'}></div>
         <p class="mb-resumo" id="mb-resumo"></p>
+        <p class="mb-dica-filtro" id="mb-dica-filtro" hidden></p>
         <div id="mb-lista" class="mb-lista"></div>
         <div id="mb-pag" class="mb-pag"></div>
       </main>`;
@@ -207,6 +209,7 @@ window.Membros = (() => {
   }
 
   async function buscar() {
+    if (!$('#mb-lista')) return;   // a pessoa já saiu da lista (ex.: abriu uma ficha antes da busca disparar)
     const meu = ++est.seq;
     $('#mb-lista').innerHTML = '<p class="mb-carregando">Carregando…</p>';
     try {
@@ -225,6 +228,15 @@ window.Membros = (() => {
       + (r && !est.q && !n ? ` <span class="mb-resumo-2">· ${num(r.membros_ativos)} membros e ${num(r.congregados_ativos)} congregados ativos</span>` : '')
       + (n ? ` · <a href="#" id="mb-limpar-2">limpar filtros</a>` : '');
     const l2 = $('#mb-limpar-2'); if (l2) l2.onclick = (e) => { e.preventDefault(); est.f = { ...PADRAO }; est.pagina = 0; desenharFiltros(); buscar(); };
+    // Filtro de lugar: explica por que alguém pode não aparecer (só ativas; fichas ainda sem congregação).
+    const lugar = est.f.cong && est.f.cong !== '__sem' || est.f.area || est.f.setor;
+    const semCong = ehAdmin() && r ? (r.pendencias?.congregacao_nao_reconhecida || 0) : 0;
+    $('#mb-dica-filtro').innerHTML = lugar ? [
+      est.f.situacao === 'ATIVO' ? 'Mostrando só fichas <b>ativas</b>. <button type="button" class="mb-link" id="mb-ver-todas">Ver todas as situações</button>' : '',
+      semCong ? `<b>${num(semCong)}</b> ${semCong === 1 ? 'ficha do Selfmaster ainda não está ligada' : 'fichas do Selfmaster ainda não estão ligadas'} a nenhuma congregação e não ${semCong === 1 ? 'aparece' : 'aparecem'} neste filtro. <a href="#membros/triagem">Ligar na Triagem ›</a>` : '',
+    ].filter(Boolean).map((x) => `<span>${x}</span>`).join('') : '';
+    $('#mb-dica-filtro').hidden = !lugar;
+    const vt = $('#mb-ver-todas'); if (vt) vt.onclick = () => { est.f.situacao = ''; est.pagina = 0; desenharFiltros(); buscar(); };
     if (!linhas.length) {
       $('#mb-lista').innerHTML = r && !r.total && ehAdmin()
         ? '<div class="mb-vazio"><p>A base de membros ainda não foi importada.</p><a class="mb-botao primario" href="#membros/triagem">Importar base do Selfmaster</a></div>'
@@ -305,14 +317,20 @@ window.Membros = (() => {
 
   let ficha = null, detalhes = null, abaFicha = 'dados';
 
+  // A lista, a ficha e a triagem dividem a mesma tela: uma resposta lenta não pode desenhar por cima da tela atual.
+  const aindaEm = (h) => location.hash === h;
+
   async function abrirFicha(codigo) {
+    const h = `#membros/${codigo}`;
+    if (!aindaEm(h)) return;
     tela().innerHTML = `<header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a></header><main class="mb-conteudo"><p class="mb-carregando">Carregando…</p></main>`;
     try {
       const [m, d] = await Promise.all([Dados.membro(codigo), Dados.membroDetalhes(codigo)]);
+      if (!aindaEm(h)) return;
       if (!m) { $('main', tela()).innerHTML = '<div class="mb-vazio"><p>Ficha não encontrada ou fora da sua área.</p></div>'; return; }
       if (ficha?.codigo !== m.codigo) abaFicha = 'dados';
       ficha = m; detalhes = d; desenharFicha();
-    } catch (e) { $('main', tela()).innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; }
+    } catch (e) { if (aindaEm(h)) $('main', tela()).innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; }
   }
 
   function valorLeitura(c, v, m) {
@@ -584,9 +602,11 @@ window.Membros = (() => {
   };
 
   async function abrirTriagem() {
+    if (!aindaEm('#membros/triagem')) return;
     tela().innerHTML = `<header class="rel-topo"><a href="#membros" class="voltar-inicio">← Membros</a><h1>Triagem</h1></header>
       <main class="mb-conteudo"><p class="mb-carregando">Carregando…</p></main>`;
     const r = await carregarResumo() || { total: 0, pendencias: {}, nao_reconhecidas: [] };
+    if (!aindaEm('#membros/triagem')) return;
     const pend = Object.entries(r.pendencias || {}).sort((a, b) => b[1] - a[1]);
     const ligs = r.ligacoes || [], novo = avisoTriagem ? avisoTriagem.origem : null;
     $('main', tela()).innerHTML = `
@@ -837,7 +857,8 @@ window.Membros = (() => {
     caixa.hidden = false; inp.disabled = true; barra.style.width = '0%'; txt.className = 'dica';
     try {
       txt.textContent = 'Lendo o arquivo…';
-      const bruto = JSON.parse(await arquivo.text());
+      let bruto;
+      try { bruto = JSON.parse(await arquivo.text()); } catch { throw new Error('o arquivo não é um JSON válido. Escolha o membros_adi_consolidado.json.'); }
       const regs = Array.isArray(bruto) ? bruto : bruto.registros;
       if (!Array.isArray(regs) || !regs.length || !('codigo' in regs[0]) || !('nome' in regs[0])) throw new Error('Este arquivo não parece a base de membros do Selfmaster (faltam “registros” com código e nome).');
       let apelidos = {};
@@ -861,7 +882,8 @@ window.Membros = (() => {
       ctx.avisar('Base de membros importada.');
       setTimeout(abrirTriagem, 2500);
     } catch (e) {
-      txt.className = 'msg erro'; txt.textContent = `Não foi possível importar: ${e.message}`;
+      txt.className = 'msg erro';
+      txt.textContent = `Não foi possível importar: ${e.message}` + (barra.style.width !== '0%' ? ' O que já foi enviado ficou gravado; escolha o arquivo de novo para continuar (não duplica).' : '');
     } finally { inp.disabled = false; inp.value = ''; }
   }
 
@@ -875,10 +897,11 @@ window.Membros = (() => {
     }
     const [, sub] = rota.split('/');
     if (sub === 'triagem') { if (!ehAdmin()) { location.hash = '#membros'; return; } await abrirTriagem(); }
-    else if (/^\d+$/.test(sub || '')) await abrirFicha(Number(sub));
+    else if (/^\d+$/.test(sub || '')) { if (String(+sub) !== sub) { location.replace(`#membros/${+sub}`); return; } await abrirFicha(+sub); }
     else {
+      const h = location.hash;
       if (!est.resumo) await carregarResumo();
-      desenharLista();
+      if (aindaEm(h)) desenharLista();
     }
   }
 

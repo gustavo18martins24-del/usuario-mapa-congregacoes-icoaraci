@@ -354,9 +354,9 @@
     const podeFoto = ehAdmin() && a;
     // Situação do Relatório Espiritual da área (só admin, quando a conferência do ano já foi carregada)
     let relHtml = '';
-    if (ehAdmin() && typeof rel !== 'undefined' && rel.carregadoAno === new Date().getFullYear() && temConferencia()) {
+    if (ehAdmin() && typeof rel !== 'undefined' && rel.carregadoAno === anoRef() && temConferencia()) {
       const devidos = mesesDevidos(c.area), ult = mesPadrao(rel.ano), st = statusRel(c.area, ult);
-      const txt = { ok: '✓ entregue', atr: '✕ atrasado', prazo: '⏳ no prazo', inc: '! lançamento incompleto', fut: '·' }[st];
+      const txt = { ok: '✓ entregue', atr: '✕ atrasado', prazo: '⏳ no prazo', inc: '! lançamento incompleto', fut: '·', nc: 'ainda não conferido' }[st];
       relHtml = `<p><span class="fx-ic">📋</span>Relatório de ${MESES[ult - 1]}: <b>${txt}</b>${devidos.length && c.area !== 'Manancial de Bênção' ? ` · <span class="fx-alerta">deve ${devidos.length} ${devidos.length === 1 ? 'mês' : 'meses'}</span>` : ''}</p>`;
     }
     const daArea = congregacoes.filter((x) => x.area === c.area).length;
@@ -551,15 +551,23 @@
     // Ao virar sede, salva primeiro sem a marca e depois troca a sede da área (desmarca a anterior).
     const virouSede = f.sede_area.checked && !editando?.sede_area;
     dados.sede_area = f.sede_area.checked && !virouSede;
+    const bt = $('#dlg-salvar');
+    if (bt.disabled) return;   // clique duplo não cria a congregação duas vezes
+    bt.disabled = true;
     try {
       const salva = await salvarCongregacao(dados);
       if (virouSede) { await Dados.definirSede(salva.id); await recarregar(); }
       $('#dlg-congregacao').close(); avisar('Congregação salva.');
     } catch (err) { $('#dlg-msg').className = 'msg erro'; $('#dlg-msg').textContent = err.message; }
+    finally { bt.disabled = false; }
   });
   $('#dlg-posicionar').addEventListener('click', () => { $('#dlg-congregacao').close(); iniciarPosicionamento(editando); });
   $('#dlg-excluir').addEventListener('click', async () => {
-    if (!editando?.id || !confirm(`Excluir a congregação "${editando.nome}"? Esta ação não pode ser desfeita.`)) return;
+    if (!editando?.id) return;
+    let fichas = 0;
+    try { fichas = Dados.membrosNaCongregacao ? await Dados.membrosNaCongregacao(editando.id) : 0; } catch { /* segue sem a contagem */ }
+    const aviso = fichas ? `\n\n${fichas.toLocaleString('pt-BR')} ${fichas === 1 ? 'ficha de membro está' : 'fichas de membros estão'} nesta congregação. ${fichas === 1 ? 'Ela vai' : 'Elas vão'} para a Triagem (congregação não reconhecida), para ligar a outra congregação.` : '';
+    if (!confirm(`Excluir a congregação "${editando.nome}"? Esta ação não pode ser desfeita.${aviso}`)) return;
     try { await Dados.remover(editando.id); congregacoes = congregacoes.filter((c) => c.id !== editando.id); $('#dlg-congregacao').close(); atualizarTudo(); avisar('Congregação excluída.'); }
     catch (err) { $('#dlg-msg').className = 'msg erro'; $('#dlg-msg').textContent = err.message; }
   });
@@ -1019,7 +1027,9 @@
     JSON.stringify(paraExportar().map((c) => Object.fromEntries(CAMPOS_EXPORT.map((k) => [k, c[k] ?? null]))), null, 2), 'application/json'));
   $('#btn-exportar-csv').addEventListener('click', () => {
     const csv = [CAMPOS_EXPORT.join(';'), ...paraExportar().map((c) => CAMPOS_EXPORT.map((k) => {
-      let v = c[k] ?? ''; if (k === 'sede_area') v = v ? 'Sim' : ''; if (typeof v === 'number') v = String(v).replace('.', ',');
+      let v = c[k] ?? ''; if (k === 'sede_area') v = v ? 'Sim' : '';
+      if (typeof v === 'number') v = String(v).replace('.', ',');
+      else if (/^[=+\-@\t\r]/.test(String(v))) v = `'${v}`;   // texto que o Excel executaria como fórmula
       return `"${String(v).replace(/"/g, '""')}"`;
     }).join(';'))].join('\n');
     baixar('congregacoes.csv', '﻿' + csv, 'text/csv');
@@ -1058,7 +1068,7 @@
     if (campo === 'papel' && valor === 'editor' && !item.querySelector('[data-campo=area]').value) { avisar('Escolha a área deste editor.'); return; }
     const campos = campo === 'area' ? { area: valor, papel: 'editor' } : { papel: valor, ...(valor === 'editor' ? { area: item.querySelector('[data-campo=area]').value } : {}) };
     try { await Dados.atualizarPerfil(item.dataset.id, campos); avisar('Usuário atualizado.'); desenharUsuarios(); }
-    catch (err) { avisar(err.message, 'erro'); }
+    catch (err) { avisar(err.message, 'erro'); desenharUsuarios(); }   // volta a mostrar o que está gravado
   });
 
   // ================= GERAL =================
@@ -1096,17 +1106,21 @@
   const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const STATUS_VALIDOS = ['entregue', 'lancamento_incompleto', 'nao_lancado'];
   const SEM_COBRANCA = 'Manancial de Bênção';   // entrega sozinha: aparece, mas sem alerta nem ranking
-  const rel = { ano: new Date().getFullYear(), mes: null, mapa: new Map(), conferencia: null, carregadoAno: null };
+  // Ano de referência do relatório: em janeiro ainda vale o ano anterior (o relatório de dezembro vence em 5 de janeiro).
+  function anoRef() { const h = new Date(); return h.getMonth() === 0 ? h.getFullYear() - 1 : h.getFullYear(); }
+  const rel = { ano: anoRef(), mes: null, mapa: new Map(), conferencia: null, carregadoAno: null, conferidos: new Set() };
 
   const fimDoMes = (ano, mes) => new Date(ano, mes, 1);                 // 1º dia do mês seguinte (mes 1–12)
   const prazoDe = (ano, mes) => new Date(ano, mes, 5, 23, 59, 59);       // dia 5 do mês seguinte, fim do dia
   const temConferencia = () => rel.mapa.size > 0 || !!rel.conferencia;
-  // ok | inc | prazo | atr | fut  (o site decide ⏳/🔴 pela data de hoje)
+  // ok | inc | prazo | atr | fut | nc  (o site decide ⏳/🔴 pela data de hoje)
+  // nc = mês que nenhuma conferência importada cobriu ainda: não dá para saber quem entregou, então não conta como atraso.
   function statusRel(area, mes, hoje = new Date()) {
     const r = rel.mapa.get(`${area}|${mes}`);
     if (r && r.status === 'entregue') return 'ok';
     if (r && r.status === 'lancamento_incompleto') return 'inc';
     if (hoje < fimDoMes(rel.ano, mes)) return 'fut';
+    if (!r && !rel.conferidos.has(mes)) return 'nc';
     if (hoje <= prazoDe(rel.ano, mes)) return 'prazo';
     return 'atr';
   }
@@ -1126,13 +1140,16 @@
     const [linhas, conf] = await Promise.all([Dados.relatorios(ano), Dados.ultimaConferencia(ano)]);
     rel.ano = ano; rel.conferencia = conf; rel.carregadoAno = ano;
     rel.mapa = new Map(linhas.map((l) => [`${l.area}|${l.mes}`, l]));
+    rel.conferidos = new Set([...linhas.map((l) => l.mes), ...(Array.isArray(conf?.meses) ? conf.meses.map(Number) : [])]);
   }
   function resumoRelatorio() {
     const cobraveis = areas.filter((a) => a.nome !== SEM_COBRANCA);
     const atrasadas = cobraveis.filter((a) => mesesDevidos(a.nome).length);
     let conferir = 0;
     areas.forEach((a) => { for (let m = 1; m <= 12; m++) if (statusRel(a.nome, m) === 'inc') conferir++; });
-    return { total: cobraveis.length, atrasadas: atrasadas.length, emDia: cobraveis.length - atrasadas.length, conferir };
+    const ult = mesPadrao(rel.ano), hoje = new Date();
+    const semConferir = hoje > prazoDe(rel.ano, ult) && areas.every((a) => statusRel(a.nome, ult) === 'nc') ? ult : null;
+    return { total: cobraveis.length, atrasadas: atrasadas.length, emDia: cobraveis.length - atrasadas.length, conferir, semConferir };
   }
 
   async function abrirRelatorio() {
@@ -1165,14 +1182,14 @@
     const n = areas.length;
     $('#rel-meses').innerHTML = MES_ABREV.map((m, i) => {
       const mes = i + 1, st = areas.map((a) => statusRel(a.nome, mes));
-      const ok = st.filter((s) => s === 'ok').length, atr = st.filter((s) => s === 'atr').length, fut = st.every((s) => s === 'fut');
-      return `<button class="rel-mes ${mes === rel.mes ? 'on' : ''} ${fut ? 'fut' : ''}" data-mes="${mes}" aria-pressed="${mes === rel.mes}">
-        <b>${m}</b><small>${fut ? 'em curso' : `${ok}/${n}`}</small>
+      const ok = st.filter((s) => s === 'ok').length, atr = st.filter((s) => s === 'atr').length, fut = st.every((s) => s === 'fut'), nc = st.every((s) => s === 'nc');
+      return `<button class="rel-mes ${mes === rel.mes ? 'on' : ''} ${fut || nc ? 'fut' : ''}" data-mes="${mes}" aria-pressed="${mes === rel.mes}">
+        <b>${m}</b><small>${fut ? 'em curso' : nc ? 'a conferir' : `${ok}/${n}`}</small>
         <span class="rel-barra"><i style="width:${(ok / n) * 100}%;background:var(--st-ok)"></i><i style="width:${(atr / n) * 100}%;background:var(--terracota)"></i></span></button>`;
     }).join('');
     // Colunas do mês escolhido
     const mes = rel.mes;
-    const porStatus = { atr: [], inc: [], prazo: [], ok: [], fut: [] };
+    const porStatus = { atr: [], inc: [], prazo: [], ok: [], fut: [], nc: [] };
     const q = norm($('#rel-busca').value);
     const casa = (a) => !q || norm(`${a.nome} setor ${setorDaArea(a.nome) || ''} ${responsavelDe(a.nome)} ` +
       congregacoes.filter((c) => c.area === a.nome).map((c) => c.nome).join(' ')).includes(q);
@@ -1180,6 +1197,10 @@
     if (!visiveis.length) { $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">Nenhuma área encontrada para “${esc($('#rel-busca').value)}”.</p>`; return; }
     visiveis.forEach((a) => porStatus[statusRel(a.nome, mes)].push(a));
     const ordenar = (xs) => xs.sort((x, y) => mesesDevidos(y.nome).length - mesesDevidos(x.nome).length || ordemArea(x.nome) - ordemArea(y.nome));
+    if (porStatus.nc.length === visiveis.length) {
+      $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">${MESES[mes - 1]} ainda não foi conferido. Importe a conferência do Selfmaster (botão <b>Importar conferência</b>, acima) para ver quem entregou e quem está atrasado.</p>`;
+      return;
+    }
     if (porStatus.fut.length === visiveis.length) {
       $('#rel-colunas').innerHTML = `<p class="rel-vazio-mes">${MESES[mes - 1]} ainda não terminou. Os relatórios vencem em <b>5 de ${MESES[mes % 12]}</b>.</p>`;
       return;
@@ -1193,8 +1214,8 @@
   function cartaoRel(a, k) {
     const devidos = mesesDevidos(a.nome), mana = a.nome === SEM_COBRANCA;
     const cls = devidos.length >= 6 ? 've' : devidos.length >= 3 ? 'la' : 'am';
-    const corTick = { ok: 'var(--st-ok)', atr: 'var(--terracota)', prazo: 'var(--mostarda)', inc: 'var(--mostarda)', fut: 'var(--tick-fut)' };
-    const nomeSt = { ok: 'entregue', atr: 'atrasado', prazo: 'no prazo', inc: 'lançamento incompleto', fut: 'mês não encerrado' };
+    const corTick = { ok: 'var(--st-ok)', atr: 'var(--terracota)', prazo: 'var(--mostarda)', inc: 'var(--mostarda)', fut: 'var(--tick-fut)', nc: 'var(--tick-fut)' };
+    const nomeSt = { ok: 'entregue', atr: 'atrasado', prazo: 'no prazo', inc: 'lançamento incompleto', fut: 'mês não encerrado', nc: 'ainda não conferido' };
     const ticks = [...Array(12).keys()].map((i) => { const s = statusRel(a.nome, i + 1);
       return `<button class="rel-tick ${i + 1 === rel.mes ? 'atual' : ''}" data-mes="${i + 1}" style="background:${corTick[s]}" title="${MESES[i]}: ${nomeSt[s]}" aria-label="${MESES[i]}: ${nomeSt[s]}"></button>`; }).join('');
     const acoes = [];
@@ -1361,10 +1382,11 @@
     if (pendentesCache) itens.push(['#ACA183', `${pendentesCache} ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação`, 'Aprovar', '#usuarios']);
     if (minhasFora) itens.push(['#FEFFC5', `${minhasFora} ${minhasFora === 1 ? 'congregação' : 'congregações'} ${papel() === 'editor' ? `da ${perfil.area} ` : ''}fora do mapa`, 'Posicionar', '#cadastro']);
     if (ehAdmin() && semSede) itens.push(['#F08A5D', `${semSede} ${semSede === 1 ? 'área' : 'áreas'} sem sede definida`, 'Ver', '#mapa']);
-    const relAtual = ehAdmin() && rel.carregadoAno === new Date().getFullYear();
+    const relAtual = ehAdmin() && rel.carregadoAno === anoRef();
     const rr = relAtual && temConferencia() ? resumoRelatorio() : null;
     if (rr && rr.atrasadas) itens.unshift(['#FF5A3C', `${rr.atrasadas} ${rr.atrasadas === 1 ? 'área com Relatório Espiritual atrasado' : 'áreas com Relatório Espiritual atrasado'}`, 'Cobrar', '#relatorio']);
     if (rr && rr.conferir) itens.splice(rr.atrasadas ? 1 : 0, 0, ['#FEFFC5', `${rr.conferir} ${rr.conferir === 1 ? 'lançamento' : 'lançamentos'} do Relatório Espiritual para conferir`, 'Conferir', '#relatorio']);
+    if (rr && rr.semConferir) itens.splice(rr.atrasadas ? 1 : 0, 0, ['#F08A5D', `Relatório Espiritual de ${MESES[rr.semConferir - 1]}: conferência ainda não importada`, 'Importar', '#relatorio']);
     if (relAtual && !temConferencia()) itens.push(['#F08A5D', 'Relatório Espiritual: nenhuma conferência importada este ano', 'Importar', '#relatorio']);
     const podeMembros = Dados.modo === 'nuvem' && ['admin', 'editor'].includes(papel());
     const rm = podeMembros ? Membros.resumo() : null;
@@ -1417,7 +1439,7 @@
     else if (rota === 'membros' || rota.startsWith('membros/')) { mostrarTela('#tela-membros'); scrollTo(0, 0); await Membros.abrir(rota); }
     else {
       mostrarTela('#tela-inicio'); desenharInicio();
-      await Promise.all([contarPendentes(), carregarRelatorio(new Date().getFullYear()).catch(() => {}),
+      await Promise.all([contarPendentes(), carregarRelatorio(anoRef()).catch(() => {}),
         Dados.modo === 'nuvem' && ['admin', 'editor'].includes(papel()) ? Membros.carregarResumo() : null]);
       desenharInicio();
     }
@@ -1446,7 +1468,7 @@
     carregarIBGE().catch(() => {});
     await recarregar();
     desenharUsuarios();
-    if (ehAdmin()) carregarRelatorio(new Date().getFullYear()).catch(() => {});   // para a ficha mostrar a situação do relatório
+    if (ehAdmin()) carregarRelatorio(anoRef()).catch(() => {});   // para a ficha mostrar a situação do relatório
     await navegar();
     // Tempo real: alterações de outras pessoas aparecem sem recarregar.
     Dados.aoMudar(({ eventType, new: nova, old }) => {

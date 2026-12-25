@@ -59,6 +59,7 @@ do $$ begin
   assert (select whatsapp from membros where codigo = 102) is null, 'editor alterou membro de outra área';
   update membros set congregacao_id = (select id from congregacoes where nome = 'Templo Central'), situacao = 'ATIVO' where codigo = 103;
   assert (select count(*) from membros_historico where codigo = 103 and tipo = 'TRANSFERÊNCIA' and descricao = 'SEM TEMPLO → Templo Central') = 1, 'transferência não registrada';
+  assert (select data from membros_historico where codigo = 103 and tipo = 'TRANSFERÊNCIA') = (now() at time zone 'America/Belem')::date, 'transferência com a data de Belém';
   assert (select count(*) from membros_historico where codigo = 103 and tipo = 'SITUAÇÃO') = 1, 'mudança de situação não registrada';
   assert (select count(*) from membros_alteracoes where codigo = 101 and campo = 'whatsapp' and usuario_nome = 'Líder Área 6') = 1, 'alteração do editor não registrada';
   assert (select count(*) from membros_alteracoes where codigo = 103 and campo in ('congregacao_id', 'situacao')) = 2, 'alterações do admin não registradas';
@@ -146,4 +147,17 @@ do $$ begin
   raise notice 'OK editor não desfaz ligação';
 end $$;
 reset role;
+-- Excluir congregação: as fichas dela vão para a Triagem em vez de sumir
+insert into congregacoes (id, nome, area) values ('11111111-1111-1111-1111-111111111111', 'Congregação Temporária', 'Área 6');
+insert into membros (codigo, nome, tipo, situacao, congregacao_id) values (990001, 'Ficha da Temporária', 'MEMBRO', 'ATIVO', '11111111-1111-1111-1111-111111111111');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+delete from congregacoes where id = '11111111-1111-1111-1111-111111111111';
+reset role;
+do $$ begin
+  assert (select congregacao_id is null and 'congregacao_nao_reconhecida' = any (revisar) and congregacao_origem = 'CONGREGAÇÃO TEMPORÁRIA'
+          from membros where codigo = 990001), 'ficha da congregação excluída não foi para a triagem';
+  assert not exists (select 1 from membros_historico where codigo = 990001 and tipo = 'TRANSFERÊNCIA'), 'exclusão virou transferência';
+  raise notice 'OK congregação excluída manda as fichas para a triagem';
+end $$;
+delete from membros where codigo = 990001;
 \echo MEMBROS: TODOS OS TESTES PASSARAM

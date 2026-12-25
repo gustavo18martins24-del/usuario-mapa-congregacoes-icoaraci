@@ -151,6 +151,10 @@ window.Dados = (() => {
       const r = await b.order('nome').range(pagina * porPagina, pagina * porPagina + porPagina - 1);
       return { linhas: erro(r) || [], total: r.count ?? 0 };
     }
+    async membrosNaCongregacao(id) {
+      const r = await this.sb.from('membros').select('codigo', { count: 'exact', head: true }).eq('congregacao_id', id);
+      erro(r); return r.count ?? 0;
+    }
     async membro(codigo) { return erro(await this.sb.from('membros').select('*').eq('codigo', codigo).maybeSingle()); }
     async membroDetalhes(codigo) {
       const [h, f, a] = await Promise.all([

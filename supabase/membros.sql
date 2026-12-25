@@ -229,13 +229,13 @@ begin
   end loop;
   if new.congregacao_id is distinct from old.congregacao_id and coalesce(current_setting('app.triagem', true), '') <> '1' then
     insert into public.membros_historico (codigo, data, tipo, descricao, criado_por)
-    values (new.codigo, current_date, 'TRANSFERÊNCIA',
+    values (new.codigo, (now() at time zone 'America/Belem')::date, 'TRANSFERÊNCIA',
       coalesce((select nome from public.congregacoes where id = old.congregacao_id), old.congregacao_origem, '—') || ' → ' ||
       coalesce((select nome from public.congregacoes where id = new.congregacao_id), '—'), auth.uid());
   end if;
   if new.situacao is distinct from old.situacao then
     insert into public.membros_historico (codigo, data, tipo, descricao, criado_por)
-    values (new.codigo, current_date, 'SITUAÇÃO', old.situacao || ' → ' || new.situacao, auth.uid());
+    values (new.codigo, (now() at time zone 'America/Belem')::date, 'SITUAÇÃO', old.situacao || ' → ' || new.situacao, auth.uid());
   end if;
   return new;
 end
@@ -264,6 +264,26 @@ $$;
 drop trigger if exists membros_funcoes_log on public.membros_funcoes;
 create trigger membros_funcoes_log after insert or update or delete on public.membros_funcoes
   for each row execute function public.membros_funcoes_log();
+
+-- Congregação excluída: as fichas dela não podem sumir em silêncio. Ficam sem congregação (a chave estrangeira faz isso)
+-- e marcadas como "congregação não reconhecida", para aparecerem na Triagem e serem ligadas a outra congregação.
+create or replace function public.congregacao_excluida() returns trigger
+  language plpgsql security definer set search_path = public as
+$$
+begin
+  perform set_config('app.triagem', '1', true);   -- não é transferência
+  update public.membros
+     set congregacao_id = null,
+         revisar = array_append(array_remove(revisar, 'congregacao_nao_reconhecida'), 'congregacao_nao_reconhecida'),
+         congregacao_origem = coalesce(congregacao_origem, upper(old.nome))
+   where congregacao_id = old.id;
+  perform set_config('app.triagem', '', true);
+  return old;
+end
+$$;
+drop trigger if exists congregacao_excluida on public.congregacoes;
+create trigger congregacao_excluida before delete on public.congregacoes
+  for each row execute function public.congregacao_excluida();
 
 -- ---------- Segurança (RLS) ----------
 alter table public.membros            enable row level security;
