@@ -125,9 +125,15 @@ window.Dados = (() => {
     async registrarConferencia(c) { erro(await this.sb.from('conferencias_relatorio').insert(c)); }
     async atualizarPerfil(id, campos) { erro(await this.sb.from('perfis').update(campos).eq('id', id)); }
     // ----- Membros (admin: todos; editor: só a área dele — regra no banco) -----
-    async membrosBuscar({ q = '', f = {}, pagina = 0, porPagina = 50 } = {}) {
+    async membrosBuscar(args = {}) {
+      const r = await this._membrosBuscar(args);
+      // Banco ainda sem as colunas de foto (fotos_membros.sql não rodado): a lista funciona sem fotos.
+      if (r.error && !this.semColunaFoto && /foto_em/.test(r.error.message || '')) { this.semColunaFoto = true; return this.membrosBuscar(args); }
+      return { linhas: erro(r) || [], total: r.count ?? 0 };
+    }
+    async _membrosBuscar({ q = '', f = {}, pagina = 0, porPagina = 50 } = {}) {
       let b = this.sb.from('membros').select(
-        'codigo,nome,data_nascimento,tipo,situacao,congregacao_id,congregacao_origem,cargo,departamento,data_batismo,revisar,foto_em', { count: 'exact' });
+        'codigo,nome,data_nascimento,tipo,situacao,congregacao_id,congregacao_origem,cargo,departamento,data_batismo,revisar' + (this.semColunaFoto ? '' : ',foto_em'), { count: 'exact' });
       const SIT = { ATIVO: ['ATIVO'], MUDANCA: ['MUDANÇA', 'DECLARAÇÃO DE MUDANÇA'], DESCONHECIDO: ['DESCONHECIDO'], OBITO: ['OBITO'],
                     AFASTADOS: ['AFASTADO', 'DISCIPLINADO', 'DESLIGADO'] };
       if (f.situacao && SIT[f.situacao]) b = b.in('situacao', SIT[f.situacao]);
@@ -148,8 +154,7 @@ window.Dados = (() => {
           b = b.or(`nome_busca.ilike.*${n}*,mae.ilike.*${t.replace(/\s+/g, '%')}*`);
         }
       }
-      const r = await b.order('nome').range(pagina * porPagina, pagina * porPagina + porPagina - 1);
-      return { linhas: erro(r) || [], total: r.count ?? 0 };
+      return b.order('nome').range(pagina * porPagina, pagina * porPagina + porPagina - 1);
     }
     async membrosNaCongregacao(id) {
       const r = await this.sb.from('membros').select('codigo', { count: 'exact', head: true }).eq('congregacao_id', id);

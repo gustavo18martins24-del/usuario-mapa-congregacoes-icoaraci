@@ -728,7 +728,13 @@ window.Membros = (() => {
       caixa.innerHTML = `<div><b>${num(sit.com_foto.length)}</b><small>fichas com foto</small></div>
         <div><b>${num(sit.ativos_com_foto)}</b><small>ativas com foto</small></div>
         <div><b>${num(sit.existentes.length - sit.com_foto.length)}</b><small>fichas sem foto</small></div>`;
-    } catch (e) { caixa.innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; }
+    } catch (e) {
+      const semScript = /situacao_fotos|foto_em|schema cache|does not exist|Could not find/i.test(e.message || '');
+      caixa.innerHTML = semScript
+        ? '<p class="msg erro">As fotos ainda não estão ligadas no banco. Rode o arquivo <b>supabase/fotos_membros.sql</b> no SQL Editor do Supabase e recarregue esta página.</p>'
+        : `<p class="msg erro">${esc(e.message)}</p>`;
+      const pasta = $('#mb-fotos-pasta'); if (semScript && pasta) pasta.disabled = true;
+    }
   }
 
   // Envio em massa: lê <codigo>.jpg da pasta, reduz e envia 4 de cada vez; marca as fichas a cada 25.
