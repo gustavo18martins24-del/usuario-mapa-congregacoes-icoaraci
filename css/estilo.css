@@ -337,6 +337,7 @@ a.ini-card:focus-visible { outline: 3px solid var(--vermelho); outline-offset: 2
 :root { --tick-fut: #E4DEC6; }
 #tela-relatorio, #tela-usuarios, #tela-membros { min-height: 100vh; min-height: 100dvh; background: var(--pagina); padding-bottom: 28px; }
 .usu-conteudo { max-width: 760px; margin: 0 auto; padding: 8px 28px; }
+#tela-usuarios .rel-topo { max-width: 760px; }   /* título alinhado com a lista */
 .usu-conteudo .usuario-item:not(.pendente) { background: var(--fundo-2, #fff); padding: 12px 14px; }
 @media (max-width: 600px) { .usu-conteudo { padding: 8px 16px; } }
 .rel-topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px 28px 2px; max-width: 1400px; margin: 0 auto; }
@@ -670,4 +671,11 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
   .rel-topo .voltar-inicio { margin: -10px -8px; }
   label.check { min-height: 32px; }
   label.check input[type=checkbox], label.check input[type=radio] { width: 20px; height: 20px; flex: none; }
+}
+
+/* Celular estreito: título e botões do topo numa linha só */
+@media (max-width: 480px) {
+  .rel-topo, #tela-membros .rel-topo { gap: 6px 8px; padding: 12px 14px 2px; }
+  .rel-topo h1, #tela-membros .rel-topo h1 { font-size: 20px; }
+  .rel-topo .mb-botao, .rel-topo #mb-nova { padding: 7px 10px; font-size: 14px; }
 }

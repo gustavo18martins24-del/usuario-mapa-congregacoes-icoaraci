@@ -1369,7 +1369,9 @@
     return pendentesCache;
   }
   function desenharInicio() {
-    const primeiro = (perfil.nome || perfil.email || '').split(' ')[0];
+    // primeiro nome, sem título (Pr., Pra., Ir., Diác., Ev., Presb., Miss., Dc.)
+    const TITULO = /^(pr|pra|pastor|pastora|ir|irm[ãa]o?|irm[ãa]|di[áa]c|di[áa]cono|dc|ev|evang|presb|presb[íi]tero|miss|mission[áa]ri[oa]|dr|dra|sr|sra)\.?$/i;
+    const primeiro = (perfil.nome || '').split(/\s+/).find((w) => w && !TITULO.test(w)) || (perfil.nome ? '' : (perfil.email || '').split('@')[0]);
     const h = new Date().getHours();
     $('#ini-ola').textContent = `${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'}${primeiro && Dados.modo !== 'local' ? `, ${primeiro}` : ''}`;
     const data = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
