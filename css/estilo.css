@@ -721,12 +721,3 @@ dialog.mb-dlg-grande { width: min(860px, calc(100vw - 24px)); max-height: calc(1
 .adm-sec > .dica:first-child { margin-top: 0; }
 #adm-planilha input[type=file] { margin: 6px 0; }
 .adm-sec .linha { display: flex; flex-wrap: wrap; gap: 8px; }
-
-/* Mapa: bolinhas de agrupamento (área ou proximidade) */
-.bolha-grupo { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; color: #FEFFC5;
-  border: 2.5px solid #FEFFC5; box-shadow: 0 0 0 1.5px rgba(9,0,1,.55), 0 3px 8px rgba(9,0,1,.35); cursor: pointer; line-height: 1; transition: transform .12s; }
-.bolha-grupo:hover { transform: scale(1.08); }
-.bolha-grupo b { font: 800 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.bolha-grupo small { font: 600 10px/1 system-ui, sans-serif; opacity: .85; margin-top: 2px; white-space: nowrap; }
-.bolha-grupo.claro { color: #1F2124; border-color: #fff; }
-.bolha-grupo.apagada { opacity: .3; }
