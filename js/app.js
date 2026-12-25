@@ -393,6 +393,20 @@
     mapa.removeLayer(camadas.marcadores); camadas.grupos.addTo(mapa);
     const fs = /^\d$/.test(filtroAba) ? filtroAba : '', so = filtroAba === 'sedes';
     const aproximar = (cs) => mapa.flyToBounds(limitesDe(cs), { ...folgaPainel(), maxZoom: 16, duration: 0.6 });
+    if (MODO_GRUPO === 'pontos') {   // afastado: um ponto pequeno por congregação, na cor do setor; nada fica escondido
+      const z = mapa.getZoom(), r = z >= 13 ? 6 : z >= 12 ? 5 : 4;
+      const ordem = posicionadas().slice().sort((x, y) => (ehSedeVisual(x) ? 1 : 0) - (ehSedeVisual(y) ? 1 : 0));
+      for (const c of ordem) {
+        const setor = setorDe(c), sede = ehSedeVisual(c);
+        const apagada = (fs && String(setor) !== fs) || (so && !c.sede_area);
+        const m = L.circleMarker([c.lat, c.lng], { radius: sede ? r + 2.5 : r, color: sede ? '#1F2124' : '#FEFFC5', weight: sede ? 2.5 : 1.5,
+          fillColor: COR_SETOR[setor] || PALETA.teal, fillOpacity: apagada ? 0.25 : 1, opacity: apagada ? 0.3 : 1 });
+        m.bindTooltip(`<b>${esc(c.nome)}</b>${sede ? ' · sede' : ''}<br>${esc(c.area)}${setor ? ` · Setor ${setor}` : ''}`, { direction: 'top', offset: [0, -6] });
+        m.bindPopup(() => popupCongregacao(c), { minWidth: 280, maxWidth: 300, className: 'popup-ficha', autoPanPaddingTopLeft: [20, 30], autoPanPaddingBottomRight: [20, 20] });
+        m.addTo(camadas.grupos);
+      }
+      return;
+    }
     if (MODO_GRUPO === 'area' && mapa.getZoom() < 13) {   // bem afastado: uma bolinha por setor
       const porSetor = new Map();
       posicionadas().forEach((c) => { const st = setorDe(c) || 0; if (!porSetor.has(st)) porSetor.set(st, []); porSetor.get(st).push(c); });
@@ -1590,6 +1604,7 @@
   function abrirMapa(aba) {
     mostrarTela('#app');
     mapa.invalidateSize();
+    if (!mapaJaAberto && MODO_GRUPO === 'pontos' && posicionadas().length > 1) { mapa.fitBounds(limitesDe(posicionadas()).pad(0.08), folgaPainel()); mapaJaAberto = true; }
     if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), folgaPainel()); mapaJaAberto = true; }
     const botao = aba && $(`#abas-principais [data-aba="${aba}"]`);
     if (botao && !botao.hidden) botao.click();
