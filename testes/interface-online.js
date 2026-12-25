@@ -141,6 +141,31 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   confere(await p.locator('#tela-login, #tela-inicio').first().count() === 1 && (await p.title()).includes('Distrito Icoaraci'), 'sem internet o app ainda abre');
   await ctx.setOffline(false);
   confere(erros.length === 0, `sem erros de JavaScript ${erros.join(' | ')}`);
+
+  // Celular: o mapa abre no "miolo" das congregações, acima do painel (não o distrito inteiro)
+  {
+    let k = 0; const longe = [[-1.255, -48.44], [-1.36, -48.49]];
+    const est = { ...estadoInicial, sessao: null, congregacoes: estadoInicial.congregacoes.map((c, i) => ({ ...c,
+      lat: longe[i] ? longe[i][0] : -1.29 - ((++k * 37) % 23) * 0.001, lng: longe[i] ? longe[i][1] : -48.475 + ((k * 53) % 19) * 0.001 })) };
+    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await cx.route('**/vendor/supabase.js', (r) => r.fulfill({ path: path.join(__dirname, 'supabase-simulado.js'), contentType: 'text/javascript' }));
+    await cx.route('**/js/config.js', (r) => r.fulfill({ body: "window.CONFIG={supabaseUrl:'https://simulado.supabase.co',supabaseAnonKey:'anon'};", contentType: 'text/javascript' }));
+    await cx.addInitScript((e) => { localStorage.setItem('supabase-simulado', JSON.stringify(e)); }, est);
+    const q = await cx.newPage(); const errC = []; q.on('pageerror', (e) => errC.push(e.message));
+    await q.goto(BASE); await q.fill('#login-email', 'admin@teste'); await q.fill('#login-senha', 'segredo1'); await q.click('#btn-login');
+    await q.waitForSelector('#tela-inicio:not([hidden])'); await q.evaluate(() => { location.hash = '#mapa'; }); await q.waitForTimeout(2500);
+    const r = await q.evaluate(() => {
+      const mapa = document.querySelector('#mapa').getBoundingClientRect(), painel = document.querySelector('#painel').getBoundingClientRect();
+      const vis = [...document.querySelectorAll('.leaflet-marker-icon .marcador')].map((m) => m.getBoundingClientRect())
+        .filter((x) => x.bottom > mapa.top && x.bottom < Math.min(mapa.bottom, painel.top) && x.left > -5 && x.right < innerWidth + 5).length;
+      const xs = [...document.querySelectorAll('.leaflet-marker-icon .marcador')].map((m) => m.getBoundingClientRect().left);
+      return { vis, largura: Math.round(Math.max(...xs) - Math.min(...xs)) };
+    });
+    confere(r.vis >= 50, `celular: o mapa abre com a maioria das congregações à vista acima do painel (${r.vis} de ${est.congregacoes.length})`);
+    confere(r.largura > 260, `celular: o mapa abre perto, com as congregações ocupando a largura da tela (${r.largura}px de 390)`);
+    confere(errC.length === 0, `celular: sem erros de JavaScript ${errC.join(' | ')}`);
+    await cx.close();
+  }
   await b.close();
   console.log(falhas.length ? `\n${falhas.length} FALHA(S)` : '\nTODOS OS TESTES DE INTERFACE PASSARAM');
   process.exit(falhas.length ? 1 : 0);
