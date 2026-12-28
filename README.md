@@ -55,7 +55,7 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
 
 ### Membros e fotos
 - Banco: rode `supabase/membros.sql` e depois `supabase/fotos_membros.sql` no SQL Editor. Os dois podem ser rodados de novo.
-- A base do Selfmaster é importada pela tela **Membros → Triagem**. O arquivo é lido no navegador do admin e vai direto para o banco.
+- A base do Selfmaster é importada em **Administração › Importações**. O arquivo é lido no navegador do admin e vai direto para o banco.
 - As fotos são baixadas no computador da secretaria pelo `baixar_fotos.py`, que fica fora do repositório. Depois, a pasta `fotos_membros` é enviada em Administração › Importações (pelo computador).
   - O navegador reduz cada foto e guarda `m/<codigo>.jpg` (até 600 px) e `p/<codigo>.jpg` (112 px) no balde **privado** `fotos-membros`.
   - Quem vê a ficha vê a foto, por um link que vale 1 hora.
