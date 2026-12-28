@@ -118,7 +118,8 @@ footer a { color: inherit; }
 button.largo { width: 100%; padding: 11px; margin-top: 14px; font-weight: 600; }
 .msg { font-size: 13px; margin: 8px 0 0; }
 .msg.erro { color: var(--perigo); }
-.msg.ok { color: var(--primaria); }
+.msg.ok { color: #2E6B3A; }   /* verde: sucesso não pode parecer erro */
+@media (prefers-color-scheme: dark) { .msg.ok { color: #8FD19B; } }
 [hidden] { display: none !important; }
 
 /* ===== Cabeçalho ===== */
