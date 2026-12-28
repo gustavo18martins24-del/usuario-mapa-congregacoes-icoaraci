@@ -739,9 +739,13 @@ window.Membros = (() => {
 
   // Envio em massa: lê <codigo>.jpg da pasta, reduz e envia 4 de cada vez; marca as fichas a cada 25.
   let pararFotos = false;
+  // Avisa o app que um envio longo está andando (não sai por inatividade) e pede confirmação antes de fechar a página.
+  const trabalhando = () => dispatchEvent(new Event('secretaria-trabalhando'));
+  const naoFechar = (e) => { e.preventDefault(); e.returnValue = ''; };
   async function enviarFotos(arquivos) {
     const caixa = $('#mb-fotos-imp'), barra = $('#mb-fotos-barra'), txt = $('#mb-fotos-txt'), inp = $('#mb-fotos-pasta'), parar = $('#mb-fotos-parar');
     caixa.hidden = false; inp.disabled = true; parar.hidden = false; pararFotos = false; txt.className = 'dica';
+    addEventListener('beforeunload', naoFechar);
     parar.onclick = () => { pararFotos = true; parar.hidden = true; txt.textContent += ' · parando…'; };
     const cont = { ok: 0, pulada: 0, semFicha: 0, erro: 0 }, falhas = [];
     try {
@@ -759,6 +763,7 @@ window.Membros = (() => {
       }
       const total = fila.length, prontas = [];
       const andamento = () => {
+        trabalhando();
         const feitas = cont.ok + cont.erro;
         barra.style.width = `${total ? Math.round(feitas / total * 100) : 100}%`;
         txt.textContent = `Enviando… ${num(feitas)} de ${num(total)} fotos`
@@ -793,7 +798,7 @@ window.Membros = (() => {
       mostrarNumerosFotos();
     } catch (e) {
       txt.className = 'msg erro'; txt.textContent = `Não foi possível enviar as fotos: ${e.message}`;
-    } finally { inp.disabled = false; inp.value = ''; parar.hidden = true; }
+    } finally { inp.disabled = false; inp.value = ''; parar.hidden = true; removeEventListener('beforeunload', naoFechar); }
   }
 
   function confirmarDesfazer(x) {
@@ -927,7 +932,7 @@ window.Membros = (() => {
         for (const k in tot) tot[k] += r?.[k] || 0;
         const feito = Math.min(i + LOTE, membros.length);
         barra.style.width = `${Math.round(feito / membros.length * 100)}%`;
-        txt.textContent = `Enviando… ${num(feito)} de ${num(membros.length)} fichas`;
+        txt.textContent = `Enviando… ${num(feito)} de ${num(membros.length)} fichas`; trabalhando();
       }
       const protegidas = membros.length - tot.membros;
       txt.className = 'msg ok';

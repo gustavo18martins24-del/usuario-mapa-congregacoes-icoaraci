@@ -263,9 +263,12 @@ const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); 
   await ir('#admin/importar'); await p.waitForTimeout(700);
   confere((await p.textContent('#mb-fotos-estat')).includes('fichas com foto'), 'Importações mostra o cartão de fotos com os números');
   const editadoAntes = Object.fromEntries((await estado()).membros.map((x) => [x.codigo, x.atualizado_por]));
+  await p.evaluate(() => localStorage.setItem('secretaria-ultima-atividade', String(Date.now() - 29 * 60000)));   // quase 30 min parado
   await p.setInputFiles('#mb-fotos-pasta', pastaFotos);
   await p.waitForFunction(() => /Pronto|Parado|Não foi possível/.test(document.querySelector('#mb-fotos-txt')?.textContent || ''), null, { timeout: 30000 });
   const txtFotos = await p.textContent('#mb-fotos-txt');
+  const ativ = await p.evaluate(() => Date.now() - +localStorage.getItem('secretaria-ultima-atividade'));
+  confere(ativ < 60000, `envio de fotos conta como uso: não sai por inatividade no meio (última atividade há ${Math.round(ativ / 1000)} s)`);
   s = await estado();
   confere(/4\s+fotos enviadas/.test(txtFotos) && txtFotos.includes('1 sem ficha') && txtFotos.includes('1 com problema'), `envio da pasta: 4 enviadas, 1 sem ficha, 1 quebrada (${txtFotos.replace(/\s+/g, ' ').slice(0, 140)})`);
   confere([101, 102, 105, 106].every((c) => m(c).foto_em && m(c).foto_origem === 'selfmaster') && !m(104).foto_em, 'fichas marcadas com foto (e a quebrada não)');

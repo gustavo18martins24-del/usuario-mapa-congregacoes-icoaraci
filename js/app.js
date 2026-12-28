@@ -166,6 +166,7 @@
     const marcar = () => { const t = Date.now(); if (t - gravado > 15000) { gravado = t; localStorage.setItem(CH_ATIV, String(t)); } };
     marcar();
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, marcar, { passive: true }));
+    addEventListener('secretaria-trabalhando', marcar);   // envio longo em andamento (fotos, base): não sai no meio
     const conferir = () => { if (expirou()) sairPorInatividade(); };
     setInterval(conferir, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
