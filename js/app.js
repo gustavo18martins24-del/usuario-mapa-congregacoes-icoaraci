@@ -1390,6 +1390,7 @@
   function lerConferencia(txt) {
     let j;
     try { j = JSON.parse(txt); } catch { throw new Error('O texto não é um JSON válido.'); }
+    if (ehBaseMembros(txt)) throw new Error(AVISO_BASE);
     const ano = Number(j.ano);
     if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) throw new Error('Campo "ano" ausente ou inválido.');
     if (!Array.isArray(j.registros)) throw new Error('Campo "registros" ausente: deve ser uma lista.');
@@ -1412,7 +1413,15 @@
   }
   $('#rel-btn-importar').addEventListener('click', () => { $('#imp-resultado').innerHTML = ''; $('#dlg-importar').showModal(); });
   $('#imp-fechar').addEventListener('click', () => $('#dlg-importar').close());
-  $('#imp-arquivo').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('#imp-texto').value = await f.text(); });
+  // A base de membros também vem do Selfmaster e é fácil escolher o arquivo errado aqui: avisa e não mostra os dados pessoais na caixa.
+  const ehBaseMembros = (txt) => /"(codigo|cpf|datanascimento|foto_salva)"\s*:/.test(txt.slice(0, 20000)) && !/"meses_conferidos"\s*:/.test(txt.slice(0, 20000));
+  const AVISO_BASE = 'Este arquivo é a base de membros, não a conferência do Relatório Espiritual. Feche esta janela e use o cartão "Importar base do Selfmaster", em Administração › Importações.';
+  $('#imp-arquivo').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const txt = await f.text();
+    if (ehBaseMembros(txt)) { e.target.value = ''; $('#imp-texto').value = ''; $('#imp-resultado').innerHTML = `<p class="msg erro">${AVISO_BASE}</p>`; return; }
+    $('#imp-resultado').innerHTML = ''; $('#imp-texto').value = txt;
+  });
   $('#imp-enviar').addEventListener('click', async () => {
     const out = $('#imp-resultado'), btn = $('#imp-enviar');
     try {

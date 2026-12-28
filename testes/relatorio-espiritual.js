@@ -123,6 +123,12 @@ const falhas = []; const confere = (ok, msg) => { console.log(`${ok ? '✅' : '�
   await p.goto(BASE + '#relatorio'); await p.waitForSelector('#tela-relatorio:not([hidden])');
   await p.click('#rel-btn-importar'); await p.fill('#imp-texto', '{ isso não é json'); await p.click('#imp-enviar'); await p.waitForTimeout(300);
   confere((await p.textContent('#imp-resultado')).includes('não é um JSON válido'), 'JSON inválido: mensagem clara');
+  // base de membros escolhida aqui por engano: avisa e não mostra os dados pessoais na caixa
+  await p.setInputFiles('#imp-arquivo', { name: 'membros_adi_consolidado.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ registros: [{ codigo: '1', nome: 'Pessoa Fictícia', cpf: '52998224725', foto_salva: 'x.jpeg' }] })) });
+  await p.waitForTimeout(400);
+  confere((await p.textContent('#imp-resultado')).includes('Importar base do Selfmaster') && (await p.inputValue('#imp-texto')) === '',
+    'base de membros na conferência: aviso para usar o cartão certo, sem mostrar os dados');
   await p.click('#imp-fechar');
   // editor não acessa
   await entrar('edi@t');
