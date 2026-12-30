@@ -1,0 +1,5 @@
+Letras usadas no app, guardadas aqui para funcionar sem internet (só o conjunto "latin", que cobre o português):
+- inter.woff2 ............ Inter (texto)               — SIL Open Font License 1.1
+- instrument-serif.woff2 . Instrument Serif (títulos)  — SIL Open Font License 1.1
+- newsreader.woff2 ....... Newsreader 600 (nome na ficha) — SIL Open Font License 1.1
+Baixadas do Google Fonts. A licença OFL permite usar e redistribuir livremente junto do site.

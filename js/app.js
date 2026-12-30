@@ -1500,20 +1500,20 @@
       else if (rm.revisar) itens.push(['#D9CFAF', `${rm.revisar.toLocaleString('pt-BR')} fichas de membros para revisar`, 'Triagem', '#membros/triagem']);
     }
     $('#ini-hoje').innerHTML = itens.length
-      ? itens.map(([cor, txt, acao, rota]) => `<li><span class="ini-bola" style="background:${cor}"></span><span class="ini-txt">${esc(txt)}</span><a href="${rota}">${acao} ›</a></li>`).join('')
+      ? itens.map(([cor, txt, acao, rota]) => `<li${cor === '#FF5A3C' ? ' class="urgente"' : ''}><span class="ini-bola" style="background:${cor}"></span><span class="ini-txt">${esc(txt)}</span><a href="${rota}">${acao} ›</a></li>`).join('')
       : '<li class="ini-ok">✨ Tudo em dia por aqui.</li>';
 
     const cartoes = [
-      podeMembros && { k: 'membros', cor: '#700306', titulo: 'Membros', rota: '#membros',
+      podeMembros && { k: 'membros', cor: '#245B63', titulo: 'Membros', rota: '#membros',
         sub: rm && rm.total ? `<b>${rm.ativos.toLocaleString('pt-BR')}</b> ativos · ficha, histórico e funções` : 'Ficha, histórico e funções' },
-      ehAdmin() ? { k: 'rel', cor: '#BF200A', titulo: 'Relatório Espiritual', rota: '#relatorio',
+      ehAdmin() ? { k: 'rel', cor: '#587D78', titulo: 'Relatório Espiritual', rota: '#relatorio',
         sub: rr ? `<b>${rr.emDia} de ${rr.total}</b> áreas em dia${rr.atrasadas ? ` · <b>${rr.atrasadas}</b> com atraso` : ''}` : 'Entregas por área, atrasos e cobrança' }
         : null,
-      { k: 'mapa', cor: '#270303', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
-      ehAdmin() && { k: 'usuarios', cor: '#7A6E52', titulo: 'Administração',
+      { k: 'mapa', cor: '#8C8A5E', titulo: 'Mapa das Congregações', sub: `<b>${noMapa} de ${total}</b> no mapa · estudo IBGE`, rota: '#mapa' },
+      ehAdmin() && { k: 'usuarios', cor: '#4A5759', titulo: 'Administração',
         sub: pendentesCache ? `<b>${pendentesCache}</b> ${pendentesCache === 1 ? 'usuário aguardando' : 'usuários aguardando'} aprovação` : 'Usuários, importações e cadastro', rota: '#admin' },
-      { k: 'crianca', cor: '#ACA183', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
-      { k: 'pend', cor: '#090001', titulo: 'Envelopes e cartas', sub: 'Envelopes, cartas de recomendação e prazos', breve: true },
+      { k: 'crianca', cor: '#587D78', titulo: 'Apresentação de crianças', sub: 'Agenda e registros', breve: true },
+      { k: 'pend', cor: '#8C8A5E', titulo: 'Envelopes e cartas', sub: 'Envelopes, cartas de recomendação e prazos', breve: true },
     ].filter(Boolean);
     $('#ini-grade').innerHTML = cartoes.map((c) => {
       const corpo = `<div class="ini-lin"><span class="ini-icbox" style="background:${c.cor}">${icone(c.k)}</span>${c.breve ? '<span class="etq-breve">Em breve</span>' : ''}</div>

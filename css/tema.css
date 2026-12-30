@@ -1,0 +1,140 @@
+/* =====================================================================
+   Tema "Sereno" (aplicado por cima de estilo.css): fundo off-white, verde-petróleo como cor principal,
+   sálvia e oliva de apoio, títulos em serifa, estrelinha da marca em vinho com dourado.
+   As letras ficam no próprio site (pasta fontes/, licença SIL OFL) para funcionar sem internet.
+   ===================================================================== */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap; src: url(../fontes/inter.woff2) format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url(../fontes/instrument-serif.woff2) format('woff2'); }
+@font-face { font-family: 'Newsreader'; font-style: normal; font-weight: 600; font-display: swap; src: url(../fontes/newsreader.woff2) format('woff2'); }
+:root, #tela-inicio {
+  --s-bg: #F7F5EF; --s-sup: #FFFFFF; --s-sup2: #F0EDE4; --s-linha: #E2DDD1; --s-texto: #2A2A2A; --s-texto2: #66655E;
+  --s-pri: #2C6B73; --s-pri-esc: #1F5158; --s-sobre-pri: #FFFFFF;
+  --s-salvia: #86A8A4; --s-claro: #A9C3C2; --s-claro-tom: #E3ECEB; --s-oliva: #8C8A5E; --s-carvao: #2A2A2A; --s-sobre: #1F2A2B;
+  --s-atraso: #B5523B; --s-atraso-tom: #F6E3DD;
+  --s-inicio: #E8E4D8;
+}
+@media (prefers-color-scheme: dark) {
+  :root, #tela-inicio {
+    --s-bg: #1B1F20; --s-sup: #23292B; --s-sup2: #2B3234; --s-linha: #364042; --s-texto: #ECEAE3; --s-texto2: #A4A9A6;
+    --s-pri: #86B5B0; --s-pri-esc: #A9C9C5; --s-sobre-pri: #132022;
+    --s-claro-tom: #2C3A3B; --s-sobre: #132022; --s-atraso: #E58A72; --s-atraso-tom: #3E2722;
+    --s-inicio: #1B1F20;
+  }
+}
+:root, #tela-inicio {
+  --fundo: var(--s-sup); --fundo-2: var(--s-sup2); --texto: var(--s-texto); --texto-2: var(--s-texto2); --borda: var(--s-linha);
+  --primaria: var(--s-pri); --primaria-texto: var(--s-sobre-pri); --pagina: var(--s-bg); --cabecalho: var(--s-bg); --cabecalho-texto: var(--s-texto);
+  --vinho: var(--s-pri); --vermelho: var(--s-pri); --teal: var(--s-pri); --carvao: var(--s-carvao); --perigo: var(--s-atraso);
+  --terracota: var(--s-atraso); --mostarda: var(--s-oliva); --st-ok: var(--s-pri); --tick-fut: var(--s-linha);
+}
+html, body { font-family: Inter, system-ui, sans-serif; background: var(--s-bg); color: var(--s-texto); }
+h1, .ini-saud h1, .rel-topo h1, .cartao h1, #painel header h1, .ini-card h3 {
+  font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; letter-spacing: 0; color: var(--s-texto); }
+h1 { font-size: 30px; } .ini-saud h1 { font-size: 40px; line-height: 1.05; } .rel-topo h1 { font-size: 30px; }
+.ini-card h3 { font-size: 23px; } #painel header h1 { font-size: 28px; } .tela .cartao h1 { font-size: 32px; }
+a, .voltar-inicio, #tela-inicio .btn-sair, #tela-inicio .ini-usuario a { color: var(--s-pri) !important; }
+.sub, .dica { color: var(--s-texto2); }
+
+/* botões e campos */
+button.primario, .mb-botao.primario, .fx-btn { background: var(--s-pri) !important; color: var(--s-sobre-pri) !important; border-color: var(--s-pri) !important; border-radius: 999px; font-weight: 600; }
+button.primario:hover, .mb-botao.primario:hover { background: var(--s-pri-esc) !important; }
+.fx-btn.leve, .rel-btn, .botao-imprimir { background: var(--s-sup) !important; color: var(--s-texto) !important; border: 1px solid var(--s-linha) !important; border-radius: 999px; }
+input, select, textarea, dialog input, dialog select, dialog textarea { background: var(--s-sup) !important; color: var(--s-texto) !important; border-color: var(--s-linha) !important; border-radius: 10px; }
+dialog { background: var(--s-sup); color: var(--s-texto); }
+
+/* login */
+.tela { background: linear-gradient(to bottom, var(--s-pri) 0, var(--s-pri) min(300px, 40vh), var(--s-bg) min(300px, 40vh)) !important; }
+@media (prefers-color-scheme: dark) { .tela { background: linear-gradient(to bottom, #24484C 0, #24484C min(300px, 40vh), var(--s-bg) min(300px, 40vh)) !important; } }
+.tela .cartao, .cartao { background: var(--s-sup); border: 1px solid var(--s-linha); box-shadow: 0 16px 40px rgba(31,42,43,.10); border-radius: 18px; }
+
+/* Início (fundo areia leve) */
+#tela-inicio { background: var(--s-inicio) !important; color: var(--s-texto); color-scheme: light dark; }
+.ini-marca { color: var(--s-texto) !important; }
+#tela-inicio .ini-card { background: var(--s-sup) !important; border: 1px solid var(--s-linha) !important; box-shadow: none !important; border-radius: 18px; }
+#tela-inicio a.ini-card:hover { border-color: var(--s-pri) !important; transform: translateY(-2px); }
+.ini-card p { color: var(--s-texto2) !important; } .ini-card p b { color: var(--s-texto) !important; }
+.ini-icbox { border-radius: 50% !important; color: #fff; }
+#tela-inicio .ini-card.breve { background: transparent !important; border: 1px dashed rgba(42,42,42,.25) !important; }
+#tela-inicio .ini-card.breve h3, #tela-inicio .ini-card.breve p { color: var(--s-texto2) !important; }
+#tela-inicio .etq-breve { background: var(--s-sup2) !important; color: var(--s-texto2) !important; }
+.ini-hoje, #tela-inicio .ini-hoje { background: var(--s-pri) !important; color: var(--s-sobre-pri) !important; border-radius: 18px; box-shadow: none !important; }
+.ini-hoje h2 { color: var(--s-sobre-pri) !important; opacity: .75; }
+.ini-hoje li { border-color: rgba(255,255,255,.18) !important; color: var(--s-sobre-pri); }
+.ini-hoje a, .ini-hoje .dica, .ini-ok { color: var(--s-sobre-pri) !important; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .ini-hoje li { border-color: rgba(19,32,34,.18) !important; } }
+
+/* abas, listas, ficha */
+.mb-abas, #abas-principais, .adm-abas { border-color: var(--s-linha) !important; background: transparent !important; }
+.mb-abas button, #abas-principais button { color: var(--s-texto2) !important; }
+.mb-abas button.ativa, #abas-principais button.ativa { color: var(--s-texto) !important; border-bottom-color: var(--s-pri) !important; }
+.mb-chip { background: var(--s-claro-tom) !important; border-color: transparent !important; color: var(--s-texto) !important; }
+.mb-lista, .mb-grupo, .rel-card, .rel-mes, .usuario-item, .cartao-area { background: var(--s-sup) !important; border-color: var(--s-linha) !important; color: var(--s-texto); box-shadow: none !important; border-radius: 14px; }
+.mb-lista tr, .mb-lista li, .mb-lista td, .mb-lista th { border-color: var(--s-linha) !important; }
+.mb-lista tr:hover td, .mb-lista li:hover { background: var(--s-sup2) !important; }
+.mb-sit { background: var(--s-atraso-tom) !important; color: var(--s-atraso) !important; }
+.mb-sit.ok { background: var(--s-claro-tom) !important; color: var(--s-pri) !important; }
+.mb-sit.mud, .mb-sit.cinza { background: var(--s-sup2) !important; color: var(--s-texto2) !important; }
+.mb-cod { background: var(--s-carvao) !important; color: #fff !important; }
+.mb-grupo h3, .mb-grupo legend { color: var(--s-texto2); letter-spacing: .08em; }
+.mb-lapis, .mb-zap, .mb-link { color: var(--s-pri) !important; }
+.mb-av { box-shadow: 0 0 0 3px var(--s-bg) !important; }
+.etiqueta { background: var(--s-sup2) !important; border-color: var(--s-linha) !important; color: var(--s-texto) !important; }
+.etiqueta.sede { background: var(--s-claro-tom) !important; border-color: transparent !important; color: var(--s-pri) !important; }
+
+/* Relatório */
+.rel-col { background: var(--s-sup2) !important; }
+.rel-q { background: var(--s-sup) !important; color: var(--s-texto) !important; font-weight: 700; }
+.rel-mes.on { background: var(--s-pri) !important; color: var(--s-sobre-pri) !important; border-color: var(--s-pri) !important; }
+.rel-mes.on small { color: var(--s-sobre-pri) !important; opacity: .75; }
+.rel-barra, .fx-barra { background: var(--s-linha) !important; }
+.rel-deve.am { background: #EFEDDD !important; color: #5E5C38 !important; }
+.rel-deve.la { background: var(--s-atraso-tom) !important; color: var(--s-atraso) !important; }
+.rel-deve.ve { background: var(--s-atraso) !important; color: #fff !important; }
+@media (prefers-color-scheme: dark) { .rel-deve.am { background: #34331F !important; color: #D8D4A0 !important; } .rel-deve.ve { color: #1B1F20 !important; } }
+
+/* Mapa */
+#painel, #painel header, #abas-principais { background: var(--s-bg) !important; border-color: var(--s-linha) !important; }
+.cartao-area summary { color: var(--s-texto); }
+.cartao-area .lista li { border-color: var(--s-linha) !important; }
+.fx-chip.sede { background: var(--s-carvao) !important; }
+#aviso-flutuante { background: var(--s-carvao) !important; color: #fff !important; }
+@media (prefers-color-scheme: dark) {
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--s-sup) !important; color: var(--s-texto) !important; }
+  .ficha { color: var(--s-texto) !important; }
+  .fx-sup, .fx-kpis div { background: var(--s-bg) !important; border-color: var(--s-linha) !important; }
+  .fx-sup small, .fx-sub, .fx-dica, .fx-linha small, .fx-kpis small, .fx-abas button, .fx-ic { color: var(--s-texto2) !important; }
+  .leaflet-bar a, .botao-imprimir { background: var(--s-sup) !important; color: var(--s-texto) !important; }
+  .legenda-mapa { background: rgba(27,31,32,.92) !important; color: var(--s-texto) !important; }
+}
+.mb-lista a, .mb-lista a:visited { color: var(--s-texto) !important; }
+.tela-nome, .tela-sub { color: #FFFFFF !important; }
+.mb-linha .mb-sem, .mb-linha small { color: var(--s-texto2) !important; }
+.tela-nome { font-family: 'Instrument Serif', Georgia, serif !important; font-weight: 400 !important; font-size: 38px !important; letter-spacing: 0 !important; }
+
+/* ----- ajustes finos ----- */
+/* 1. petróleo mais fechado (sai do "tom de clínica") */
+:root, #tela-inicio { --s-pri: #245B63; --s-pri-esc: #1A454B; }
+@media (prefers-color-scheme: dark) { :root, #tela-inicio { --s-pri: #86B5B0; --s-pri-esc: #A9C9C5; } }
+.tela { background: linear-gradient(to bottom, #245B63 0, #245B63 min(300px, 40vh), var(--s-bg) min(300px, 40vh)) !important; }
+@media (prefers-color-scheme: dark) { .tela { background: linear-gradient(to bottom, #22403F 0, #22403F min(300px, 40vh), var(--s-bg) min(300px, 40vh)) !important; } }
+/* 2. urgência com selo terracota no "Para hoje" */
+.ini-hoje li.urgente .ini-txt { font-weight: 700; }
+.ini-hoje li.urgente a { background: #F6E3DD; color: #8E3A27 !important; padding: 4px 12px; border-radius: 999px; }
+.ini-hoje li.urgente .ini-bola { background: #F08A6E !important; box-shadow: 0 0 0 3px rgba(240,138,110,.3); }
+/* 4. bolinhas de iniciais na paleta (tom único, calmo) */
+.mb-av:not(.com-foto) { background: #E3ECEB !important; color: #245B63 !important; font-weight: 700; }
+button.mb-av.grande:not(.com-foto) { background: #DCE7E5 !important; }
+@media (prefers-color-scheme: dark) { .mb-av:not(.com-foto), button.mb-av.grande:not(.com-foto) { background: #2C3A3B !important; color: #A9C9C5 !important; } }
+/* 5. nome da ficha numa serifa mais firme */
+.mb-topo-txt h1 { font-family: Newsreader, Georgia, serif !important; font-weight: 600 !important; font-size: 30px !important; letter-spacing: -.01em; }
+/* 6. estrelinha da marca em vinho com dourado: assinatura da igreja */
+.ini-logo, .tela-marca { background: #700306 !important; color: #E8C9A8 !important; }
+/* atrasado mais claro que entregue nos tracinhos (não depende só da cor) */
+:root { --terracota: #D9826B; }
+/* escuro: "Para hoje" mais fechado */
+@media (prefers-color-scheme: dark) {
+  .ini-hoje, #tela-inicio .ini-hoje { background: #22403F !important; color: #ECEAE3 !important; }
+  .ini-hoje h2, .ini-hoje a, .ini-hoje .dica, .ini-ok, .ini-hoje li { color: #ECEAE3 !important; }
+  .ini-hoje li { border-color: rgba(236,234,227,.12) !important; }
+  :root { --terracota: #E58A72; }
+}
