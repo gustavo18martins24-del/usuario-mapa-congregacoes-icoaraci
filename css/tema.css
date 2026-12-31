@@ -128,7 +128,11 @@ button.mb-av.grande:not(.com-foto) { background: #DCE7E5 !important; }
 /* 5. nome da ficha numa serifa mais firme */
 .mb-topo-txt h1 { font-family: Newsreader, Georgia, serif !important; font-weight: 600 !important; font-size: 30px !important; letter-spacing: -.01em; }
 /* 6. estrelinha da marca em vinho com dourado: assinatura da igreja */
-.ini-logo, .tela-marca { background: #700306 !important; color: #E8C9A8 !important; }
+/* logo da igreja: completa e branca no login (faixa petróleo); só o símbolo no topo do Início */
+.tela-logo { display: block; width: min(300px, 82%); height: auto; margin: 0 0 6px -6px; }
+.tela-nome { margin-top: 14px !important; }
+.ini-logo-img { height: 40px; width: auto; display: block; }
+@media (prefers-color-scheme: dark) { .ini-logo-img { content: url(../icones/simbolo-branco.png); } }
 /* atrasado mais claro que entregue nos tracinhos (não depende só da cor) */
 :root { --terracota: #D9826B; }
 /* escuro: "Para hoje" mais fechado */

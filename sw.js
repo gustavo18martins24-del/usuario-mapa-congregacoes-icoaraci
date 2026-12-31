@@ -1,7 +1,7 @@
 // Service worker: torna o site instalável e sempre busca a versão mais nova na rede.
 // O cache só serve de reserva quando estiver sem internet. Por isso as telas e o código
 // principal são guardados já na instalação; os demais arquivos, na primeira vez que forem usados.
-const CACHE = 'secretaria-v3';
+const CACHE = 'secretaria-v4';
 const ESSENCIAIS = [
   './', 'index.html', 'imprimir.html', 'manifest.webmanifest', 'css/estilo.css', 'css/tema.css',
   'fontes/inter.woff2', 'fontes/instrument-serif.woff2', 'fontes/newsreader.woff2',
@@ -10,6 +10,7 @@ const ESSENCIAIS = [
   'vendor/turf.min.js', 'vendor/xlsx.full.min.js', 'vendor/supabase.js',
   'data/estrutura.json', 'data/estilo-base.json', 'data/area_estudo.geojson', 'data/ibge_bairros.geojson', 'data/localidades.json',
   'data/apelidos_selfmaster.json', 'icones/icone-192.png',
+  'icones/logo-branca.png', 'icones/simbolo-petroleo.png', 'icones/simbolo-branco.png',
 ];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
