@@ -1231,7 +1231,7 @@
   $('#link-fechar').addEventListener('click', () => $('#dlg-compartilhar').close());
   $('#link-criar').addEventListener('click', async () => {
     const nome = $('#link-nome').value.trim(), msg = $('#link-msg');
-    if (!nome) { msg.className = 'msg erro'; msg.textContent = 'Escreva para quem é o link (ex.: Pastores do distrito).'; $('#link-nome').focus(); return; }
+    if (!nome) { msg.className = 'msg erro'; msg.textContent = 'Escreva para quem é o link (ex.: Pastores do campo).'; $('#link-nome').focus(); return; }
     try { await Dados.mapaLinkCriar(nome); $('#link-nome').value = ''; msg.className = 'msg ok'; msg.textContent = 'Link criado. Toque em "Enviar" ou "Copiar".'; await desenharLinks(); }
     catch (e) { msg.className = 'msg erro'; msg.textContent = /mapa_links|schema cache|does not exist/i.test(e.message) ? 'Falta preparar o banco: rode supabase/mapa_visitante.sql no Supabase (uma vez só).' : e.message; }
   });

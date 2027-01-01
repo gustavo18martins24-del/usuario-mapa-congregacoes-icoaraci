@@ -38,8 +38,8 @@ const preparar = async (ctx, estado) => {
   await p.click('#btn-compartilhar'); await p.waitForSelector('#dlg-compartilhar[open]');
   await p.click('#link-criar');
   confere(/Escreva para quem/.test(await p.textContent('#link-msg')), 'pede o nome do link');
-  await p.fill('#link-nome', 'Pastores do distrito'); await p.click('#link-criar'); await p.waitForSelector('.link-item');
-  confere((await p.textContent('.link-item')).includes('Pastores do distrito') && await p.locator('[data-link-enviar]').count() === 1, 'link criado aparece com Enviar e Copiar');
+  await p.fill('#link-nome', 'Pastores do campo'); await p.click('#link-criar'); await p.waitForSelector('.link-item');
+  confere((await p.textContent('.link-item')).includes('Pastores do campo') && await p.locator('[data-link-enviar]').count() === 1, 'link criado aparece com Enviar e Copiar');
   await p.screenshot({ path: path.join(SAIDA, 'v1-compartilhar.png') });
   const estado = await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado')));
   const chave = estado.mapa_links[0].chave;
