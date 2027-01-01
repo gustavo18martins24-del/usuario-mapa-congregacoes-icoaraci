@@ -18,6 +18,7 @@ const estadoInicial = {
     lat: -1.282 - (i % 6) * 0.0075 - rnd() * 0.004, lng: -48.482 + Math.floor(i / 6) * 0.0068 + rnd() * 0.003,
     dirigente: `Dirigente Secreto ${n}`, endereco: `Rua Secreta ${n}`, observacoes: 'obs secreta', membros: 50, congregados: 10 }))),
 };
+estadoInicial.congregacoes[0].dirigente = 'Pr. Supervisor Secreto 0';   // Templo Central: supervisor também cadastrado como dirigente
 const falhas = [];
 const confere = (cond, msg) => { console.log(`${cond ? '✅' : '❌'} ${msg}`); if (!cond) falhas.push(msg); };
 const preparar = async (ctx, estado) => {
@@ -79,6 +80,10 @@ const preparar = async (ctx, estado) => {
   confere(!(await v.locator('.leaflet-popup [data-fx=membros], .leaflet-popup [data-fx=analise], .leaflet-popup [data-editar], .leaflet-popup [data-foto-area]').count()) && !/hab\.|membros/.test(pop),
     'ficha sem membros, população, análise nem Editar');
   await v.screenshot({ path: path.join(SAIDA, 'v3-visitante-ficha.png') });
+  await v.locator('.leaflet-popup-close-button').click().catch(() => {});
+  await v.locator('#lista li[data-id="c1"]').click(); await v.waitForTimeout(1500);
+  const popTC = await v.textContent('.leaflet-popup .ficha');
+  confere(popTC.includes('Supervisor Secreto 0') && !popTC.includes('Dirigente'), 'supervisor cadastrado também como dirigente não aparece duas vezes');
   // tentar ir para outras telas
   for (const rota of ['#inicio', '#membros', '#relatorio', '#admin']) {
     await v.evaluate((r) => { location.hash = r; }, rota); await v.waitForTimeout(300);

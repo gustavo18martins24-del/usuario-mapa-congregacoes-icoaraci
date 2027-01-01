@@ -395,6 +395,8 @@
   }
   // ----- Ficha da congregação (compacta, com abas) -----
   const iniciais = (n) => String(n || '?').replace(/^(Pr|Ev|Pb|Dirig)\.?\s+(Local\s+)?/i, '').split(/\s+/).filter((w) => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  // "Pr. Fulano" e "Fulano" são a mesma pessoa: o supervisor não aparece de novo como dirigente.
+  const semTitulo = (n) => norm(String(n || '').replace(/^(Pr|Ev|Pb|Dirig)\.?\s+(Local\s+)?/i, ''));
   function popupCongregacao(c) {
     const a = areaDe(c.area), sede = sedeDa(c.area), setor = setorDe(c), cor = COR_SETOR[setor] || PALETA.teal;
     const b = bairros?.features.find((f) => f.properties.nome === (c.bairro || bairroDe(c)))?.properties;
@@ -428,7 +430,7 @@
       <section class="fx-painel" data-fx-painel="info">
         <p>${FX.pino}${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
         ${c.endereco ? `<p><span class="fx-ic">🏠</span>${esc(c.endereco)}</p>` : ''}
-        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
+        ${c.dirigente && c.area !== 'Manancial de Bênção' && semTitulo(c.dirigente) !== semTitulo(sup) ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
         ${sede && sede.id !== c.id && temPos(sede) ? `<p>${FX.sede}Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
         ${relHtml}
         ${popInfl && !visitante ? `<p>${FX.grupo}Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
