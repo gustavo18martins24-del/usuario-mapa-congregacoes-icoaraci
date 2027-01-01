@@ -162,3 +162,6 @@ button.mb-av.grande:not(.com-foto) { background: #DCE7E5 !important; }
 body.visitante .voltar-inicio, body.visitante #abas-principais, body.visitante .btn-sair, body.visitante #painel .usuario,
 body.visitante .etiqueta.alerta, body.visitante .btn-compartilhar { display: none !important; }
 body.visitante #busca { margin-top: 4px; }
+
+/* crédito discreto no rodapé do painel do mapa */
+#painel footer .idealizado { display: block; margin-top: 3px; font-size: 11px; color: var(--s-texto2); opacity: .75; letter-spacing: .02em; }
