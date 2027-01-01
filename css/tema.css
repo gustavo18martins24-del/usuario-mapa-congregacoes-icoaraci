@@ -142,3 +142,23 @@ button.mb-av.grande:not(.com-foto) { background: #DCE7E5 !important; }
   .ini-hoje li { border-color: rgba(236,234,227,.12) !important; }
   :root { --terracota: #E58A72; }
 }
+
+/* ----- botão Compartilhar e links de visitante ----- */
+#painel .topo { display: flex; align-items: flex-start; gap: 8px; }
+#painel .topo > div:first-child { flex: 1; min-width: 0; }
+.btn-compartilhar { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px !important; font-size: 13.5px; font-weight: 600;
+  border-radius: 999px !important; border: 1px solid var(--s-linha) !important; background: var(--s-sup) !important; color: var(--s-pri) !important; cursor: pointer; white-space: nowrap; margin-top: 4px; }
+.btn-compartilhar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.btn-compartilhar[hidden] { display: none; }
+#dlg-compartilhar .linha input { flex: 1; min-width: 0; }
+.links-lista { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; max-height: 50vh; overflow: auto; }
+.link-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--s-linha); border-radius: 12px; background: var(--s-sup); }
+.link-item.off { opacity: .6; }
+.link-txt { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.link-txt small { color: var(--s-texto2); }
+.link-item button { padding: 5px 12px; font-size: 13px; }
+.link-perigo { color: var(--s-atraso) !important; }
+/* visitante: só o mapa */
+body.visitante .voltar-inicio, body.visitante #abas-principais, body.visitante .btn-sair, body.visitante #painel .usuario,
+body.visitante .etiqueta.alerta, body.visitante .btn-compartilhar { display: none !important; }
+body.visitante #busca { margin-top: 4px; }

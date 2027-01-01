@@ -20,3 +20,6 @@ $P -d teste_mapa -f supabase/testes/testes_membros.sql 2>&1 | grep -E 'PASSARAM|
 $P -d teste_mapa -f supabase/testes/simula_storage.sql >/dev/null
 $P -d teste_mapa -f supabase/fotos_membros.sql 2>/dev/null; $P -d teste_mapa -f supabase/fotos_membros.sql 2>/dev/null
 $P -d teste_mapa -f supabase/testes/testes_fotos.sql 2>&1 | grep -E 'PASSARAM|ERROR'
+novo; $P -d teste_mapa -f supabase/seed.sql >/dev/null
+$P -d teste_mapa -f supabase/mapa_visitante.sql 2>/dev/null; $P -d teste_mapa -f supabase/mapa_visitante.sql 2>/dev/null
+$P -d teste_mapa -f supabase/testes/testes_visitante.sql 2>&1 | grep -E 'PASSARAM|ERROR'

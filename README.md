@@ -61,6 +61,13 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
   - Quem vê a ficha vê a foto, por um link que vale 1 hora.
 - **LGPD:** base, fotos originais e chaves ficam fora do GitHub (`dados_privados/` e `.env` estão no `.gitignore`).
 
+### Mapa para visitantes
+- Banco: rode `supabase/mapa_visitante.sql` no SQL Editor (uma vez; pode rodar de novo).
+- No mapa, o admin toca em **Compartilhar**, dá um nome ao link (ex.: "Pastores do distrito") e envia. O link é `…/?v=<chave>`.
+- Quem abre o link vê só o mapa, sem login: nome, área, setor, sede, bairro e posição das congregações, e "Como chegar".
+  Não vê nomes de pessoas, endereços, observações, membros nem as outras telas. Os dados vêm da função `mapa_visitante`, que só responde com uma chave ativa.
+- Um link pode ser desativado na mesma janela; a partir daí ele não abre mais. A janela mostra quantas vezes cada link foi aberto.
+
 ## Como colocar no ar
 
 ### 1. Banco de dados (Supabase, gratuito)
@@ -107,7 +114,11 @@ node testes/membros.js
 node testes/injecao.js
 ```
 
-O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. Os demais rodam os testes de interface com o Supabase simulado e pessoas fictícias: login e permissões, Relatório Espiritual, Membros (incluindo fotos) e segurança contra código injetado nos campos de texto.
+```bash
+node testes/visitante.js
+```
+
+O primeiro comando serve o site. O segundo roda os testes das regras do banco num PostgreSQL local. Os demais rodam os testes de interface com o Supabase simulado e pessoas fictícias: login e permissões, Relatório Espiritual, Membros (incluindo fotos), segurança contra código injetado nos campos de texto e o mapa para visitantes.
 
 - `scripts/gerar_mapa_base.py`: gera `data/ruas_ibge_eixos.geojson` (eixo e nome oficial de cada rua) e `data/area_estudo.geojson`
 - `scripts/auditar_ruas.py`: compara os nomes do OpenStreetMap com o CNEFE 2022 (relatório de ruas divergentes)

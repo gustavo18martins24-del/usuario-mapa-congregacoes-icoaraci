@@ -204,6 +204,15 @@ window.Dados = (() => {
     async fotosMarcar(codigos) { return erro(await this.sb.rpc('marcar_fotos', { p_codigos: codigos })); }
     async fotosSituacao() { return erro(await this.sb.rpc('situacao_fotos')); }
     async cargaMembros(lote) { return erro(await this.sb.rpc('carga_membros', { lote })); }
+    // Mapa para visitantes (supabase/mapa_visitante.sql)
+    async mapaVisitante(chave) {
+      const r = await this.sb.rpc('mapa_visitante', { p_chave: chave });
+      if (r.error && /link_invalido/.test(r.error.message)) throw new Error('LINK_INVALIDO');
+      return erro(r);
+    }
+    async mapaLinks() { return erro(await this.sb.from('mapa_links').select('*').order('criado_em', { ascending: false })); }
+    async mapaLinkCriar(nome) { return erro(await this.sb.from('mapa_links').insert({ nome }).select().single()); }
+    async mapaLinkDesativar(chave) { erro(await this.sb.from('mapa_links').update({ desativado_em: new Date().toISOString() }).eq('chave', chave)); }
     aoMudar(cb) {
       this.sb.channel('mudancas-congregacoes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'congregacoes' }, (p) => cb(p))

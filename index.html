@@ -38,12 +38,23 @@
   </form>
 </div>
 
+<div id="tela-visita" class="tela" hidden>
+  <div class="tela-topo">
+    <img class="tela-logo" src="icones/logo-branca.png" alt="Assembleia de Deus · Icoaraci – PA" width="711" height="240">
+    <p class="tela-nome">Secretaria do Distrito</p>
+    <p class="tela-sub">Distrito Icoaraci · Belém – PA</p>
+  </div>
+  <div class="cartao">
+    <h1>Link do mapa indisponível</h1>
+    <p id="visita-msg">Este link foi desativado ou não existe. Peça um novo à secretaria do distrito.</p>
+  </div>
+</div>
+
 <div id="tela-pendente" class="tela" hidden>
   <div class="tela-topo">
-    <svg class="tela-estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z"/></svg>
-    <span class="tela-marca" aria-hidden="true">✦</span>
-    <p class="tela-nome">Distrito Icoaraci</p>
-    <p class="tela-sub">Secretaria · Belém – PA</p>
+    <img class="tela-logo" src="icones/logo-branca.png" alt="Assembleia de Deus · Icoaraci – PA" width="711" height="240">
+    <p class="tela-nome">Secretaria do Distrito</p>
+    <p class="tela-sub">Distrito Icoaraci · Belém – PA</p>
   </div>
   <div class="cartao">
     <h1>Aguardando aprovação</h1>
@@ -55,10 +66,9 @@
 
 <div id="tela-nova-senha" class="tela" hidden>
   <div class="tela-topo">
-    <svg class="tela-estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z"/></svg>
-    <span class="tela-marca" aria-hidden="true">✦</span>
-    <p class="tela-nome">Distrito Icoaraci</p>
-    <p class="tela-sub">Secretaria · Belém – PA</p>
+    <img class="tela-logo" src="icones/logo-branca.png" alt="Assembleia de Deus · Icoaraci – PA" width="711" height="240">
+    <p class="tela-nome">Secretaria do Distrito</p>
+    <p class="tela-sub">Distrito Icoaraci · Belém – PA</p>
   </div>
   <form id="form-nova-senha" class="cartao">
     <h1>Nova senha</h1>
@@ -165,6 +175,7 @@
     <header>
       <div class="topo">
         <div><a href="#inicio" class="voltar-inicio">← Início</a><h1>Mapa das Congregações</h1><p class="sub">Distrito Icoaraci · Belém – PA</p></div>
+        <button type="button" id="btn-compartilhar" class="btn-compartilhar" data-papel="admin" data-modo="nuvem" title="Criar um link que abre só o mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></svg>Compartilhar</button>
         <div class="usuario"><span id="usuario-nome"></span><span id="usuario-papel" class="etiqueta"></span><button class="btn-sair link">Sair</button></div>
       </div>
       <div id="aviso-local" class="aviso" hidden>
@@ -321,6 +332,18 @@
       <button type="button" id="dlg-cancelar">Cancelar</button>
       <button type="submit" class="primario" id="dlg-salvar">Salvar</button>
     </div>
+  </form>
+</dialog>
+<dialog id="dlg-compartilhar" class="dlg-rel">
+  <form method="dialog">
+    <h2>Compartilhar o mapa</h2>
+    <p class="dica">Quem abrir o link vê <b>só o mapa</b>: nome, área, setor e localização de cada congregação, e o botão "Como chegar".
+      Não vê nomes de pessoas, endereços, membros nem as outras telas do app, e não precisa de login. Você pode desativar um link quando quiser.</p>
+    <div class="linha"><input id="link-nome" maxlength="80" placeholder="Para quem é? Ex.: Pastores do distrito">
+      <button type="button" id="link-criar" class="primario">Criar link</button></div>
+    <p id="link-msg" class="msg"></p>
+    <div id="links-lista" class="links-lista"></div>
+    <div class="linha fim"><span class="espaco"></span><button type="button" id="link-fechar">Fechar</button></div>
   </form>
 </dialog>
 <dialog id="dlg-cobranca" class="dlg-rel">

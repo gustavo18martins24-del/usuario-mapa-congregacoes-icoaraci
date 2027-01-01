@@ -105,7 +105,7 @@
   const SENHA_MIN = 10;
   let modoLogin = 'entrar';
   function mostrarTela(id) {
-    ['#tela-login', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-admin', '#tela-membros', '#app'].forEach((t) => { $(t).hidden = t !== id; });
+    ['#tela-login', '#tela-visita', '#tela-pendente', '#tela-nova-senha', '#tela-inicio', '#tela-relatorio', '#tela-admin', '#tela-membros', '#app'].forEach((t) => { $(t).hidden = t !== id; });
   }
   $$('.abas-login button').forEach((b) => b.addEventListener('click', () => {
     modoLogin = b.dataset.modo;
@@ -416,20 +416,20 @@
         <div class="fx-titulo"><h3>${esc(c.nome)}</h3>
           <div class="fx-chips">${setor ? `<span class="fx-chip">Setor ${setor}</span>` : ''}<span class="fx-chip">${esc(c.area)}</span><span class="fx-chip ${c.sede_area ? 'sede' : 'cong'}">${c.sede_area ? 'Sede' : 'Congregação'}</span></div></div>
       </header>
-      <div class="fx-sup"><span class="fx-foto${podeFoto ? ' editavel' : ''}" ${podeFoto ? `data-foto-area="${esc(c.area)}" title="Trocar foto" role="button" tabindex="0"` : ''}>${foto}</span><div><small>${c.area === 'Manancial de Bênção' ? 'Dirigente' : 'Supervisor da área'}</small><b>${esc(sup)}</b></div></div>
+      ${visitante ? '' : `<div class="fx-sup"><span class="fx-foto${podeFoto ? ' editavel' : ''}" ${podeFoto ? `data-foto-area="${esc(c.area)}" title="Trocar foto" role="button" tabindex="0"` : ''}>${foto}</span><div><small>${c.area === 'Manancial de Bênção' ? 'Dirigente' : 'Supervisor da área'}</small><b>${esc(sup)}</b></div></div>
       <nav class="fx-abas" role="tablist">
         <button data-fx="info" class="on">Ficha</button><button data-fx="membros">Membros</button><button data-fx="analise">Análise</button>
-      </nav>
+      </nav>`}
       <section class="fx-painel" data-fx-painel="info">
         <p>${FX.pino}${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
         ${c.endereco ? `<p><span class="fx-ic">🏠</span>${esc(c.endereco)}</p>` : ''}
-        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
+        ${!visitante && c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
         ${sede && sede.id !== c.id && temPos(sede) ? `<p>${FX.sede}Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
         ${relHtml}
         ${popInfl ? `<p>${FX.grupo}Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
         ${c.area !== 'Manancial de Bênção' ? `<p>${FX.igreja}${daArea} ${daArea === 1 ? 'congregação' : 'congregações'} na ${esc(c.area)}</p>` : ''}
       </section>
-      <section class="fx-painel" data-fx-painel="membros" hidden>
+      ${visitante ? '' : `<section class="fx-painel" data-fx-painel="membros" hidden>
         ${temNum ? `<div class="fx-kpis"><div><b>${num(mem)}</b><small>membros</small></div><div><b>${num(cgd)}</b><small>congregados</small></div><div><b>${num(mem + cgd)}</b><small>total</small></div></div>
           <p class="fx-dica">Fonte: Selfmaster · último Relatório Espiritual lançado${c.membros_ref ? ` (${esc(c.membros_ref)})` : ''}</p>`
         : '<p class="fx-dica">Ainda sem números. Eles chegam com a próxima conferência do Selfmaster.</p>'}
@@ -441,7 +441,7 @@
           ${popInfl ? `<div class="fx-linha"><span>Área de influência (${num(popInfl)} hab.)</span><b>${num(por1000(mem + cgd, popInfl), 1)}</b><small>por mil hab.</small></div>${barra(por1000(mem + cgd, popInfl), 40, PALETA.ardosia)}` : ''}
           <p class="fx-dica">Renda média do responsável no bairro: ${reais(b.renda_media)} · ${num(b.pct_fcu, 0)}% em comunidades urbanas</p>`
         : '<p class="fx-dica">A análise aparece quando houver o número de membros e congregados.</p>'}
-      </section>
+      </section>`}
       <footer class="fx-acoes">
         <a class="fx-btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Como chegar</a>
         ${podeEditar(c) ? `<a class="fx-btn leve" href="#" data-editar="${esc(c.id)}">Editar</a>` : ''}
@@ -1181,6 +1181,72 @@
 
   let appAberto = false;
 
+  // ================= MAPA PARA VISITANTES =================
+  // index.html?v=<chave> abre só o mapa, sem login. Os dados vêm de mapa_visitante(chave), que devolve apenas
+  // nome, área, setor, sede, bairro e posição — a segurança está no banco; aqui só se esconde o que não se aplica.
+  let visitante = false;
+  async function abrirVisitante(chave) {
+    visitante = true; document.body.classList.add('visitante');
+    document.title = 'Mapa das Congregações – AD Distrito Icoaraci'; $('#busca').placeholder = 'Buscar congregação, área ou bairro…';
+    perfil = { papel: 'visitante', nome: 'Visitante' };
+    aplicarPermissoes();
+    if (Dados.modo !== 'nuvem') { mostrarTela('#tela-visita'); return; }
+    let d;
+    try { d = await Dados.mapaVisitante(chave); }
+    catch (e) { mostrarTela('#tela-visita'); if (e.message !== 'LINK_INVALIDO') $('#visita-msg').textContent = e.message; return; }
+    areas = d.areas; congregacoes = d.congregacoes;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (!bairros) await carregarGeografia();
+    carregarIBGE().catch(() => {});
+    atualizarTudo();
+    abrirMapa('congregacoes');
+    addEventListener('hashchange', () => { history.replaceState(null, '', location.pathname + location.search); abrirMapa('congregacoes'); });
+  }
+
+  // Botão "Compartilhar" (admin): cria e desativa links de visitante.
+  const linkDe = (chave) => `${location.origin}${location.pathname}?v=${chave}`;
+  async function desenharLinks() {
+    const alvo = $('#links-lista'), msg = $('#link-msg');
+    try {
+      const ls = await Dados.mapaLinks();
+      alvo.innerHTML = ls.length ? ls.map((l) => `<div class="link-item${l.desativado_em ? ' off' : ''}">
+          <div class="link-txt"><b>${esc(l.nome)}</b><small>${l.desativado_em ? `desativado em ${new Date(l.desativado_em).toLocaleDateString('pt-BR')}`
+            : `criado em ${new Date(l.criado_em).toLocaleDateString('pt-BR')} · ${l.acessos} ${l.acessos === 1 ? 'acesso' : 'acessos'}`}</small></div>
+          ${l.desativado_em ? '' : `<button type="button" data-link-enviar="${esc(l.chave)}" data-nome="${esc(l.nome)}" class="primario">Enviar</button>
+            <button type="button" data-link-copiar="${esc(l.chave)}">Copiar</button>
+            <button type="button" data-link-desativar="${esc(l.chave)}" class="link-perigo">Desativar</button>`}</div>`).join('')
+        : '<p class="dica">Nenhum link criado ainda.</p>';
+    } catch (e) {
+      alvo.innerHTML = '';
+      msg.className = 'msg erro';
+      msg.textContent = /mapa_links|schema cache|does not exist/i.test(e.message) ? 'Falta preparar o banco: rode supabase/mapa_visitante.sql no Supabase (uma vez só).' : e.message;
+    }
+  }
+  $('#btn-compartilhar').addEventListener('click', () => { $('#link-msg').textContent = ''; $('#dlg-compartilhar').showModal(); desenharLinks(); });
+  $('#link-fechar').addEventListener('click', () => $('#dlg-compartilhar').close());
+  $('#link-criar').addEventListener('click', async () => {
+    const nome = $('#link-nome').value.trim(), msg = $('#link-msg');
+    if (!nome) { msg.className = 'msg erro'; msg.textContent = 'Escreva para quem é o link (ex.: Pastores do distrito).'; $('#link-nome').focus(); return; }
+    try { await Dados.mapaLinkCriar(nome); $('#link-nome').value = ''; msg.className = 'msg ok'; msg.textContent = 'Link criado. Toque em "Enviar" ou "Copiar".'; await desenharLinks(); }
+    catch (e) { msg.className = 'msg erro'; msg.textContent = /mapa_links|schema cache|does not exist/i.test(e.message) ? 'Falta preparar o banco: rode supabase/mapa_visitante.sql no Supabase (uma vez só).' : e.message; }
+  });
+  $('#links-lista').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const msg = $('#link-msg');
+    if (b.dataset.linkCopiar) {
+      try { await navigator.clipboard.writeText(linkDe(b.dataset.linkCopiar)); msg.className = 'msg ok'; msg.textContent = 'Link copiado.'; }
+      catch { prompt('Copie o link:', linkDe(b.dataset.linkCopiar)); }
+    } else if (b.dataset.linkEnviar) {
+      const url = linkDe(b.dataset.linkEnviar), texto = 'Mapa das Congregações · Assembleia de Deus Distrito Icoaraci';
+      if (navigator.share) { try { await navigator.share({ title: texto, text: texto, url }); } catch { /* cancelou */ } }
+      else window.open(`https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}`, '_blank', 'noopener');
+    } else if (b.dataset.linkDesativar) {
+      if (!confirm('Desativar este link? Quem tiver o link não vai mais conseguir abrir o mapa.')) return;
+      try { await Dados.mapaLinkDesativar(b.dataset.linkDesativar); msg.className = 'msg ok'; msg.textContent = 'Link desativado.'; await desenharLinks(); }
+      catch (err) { msg.className = 'msg erro'; msg.textContent = err.message; }
+    }
+  });
+
   // ================= RELATÓRIO ESPIRITUAL =================
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -1597,6 +1663,8 @@
   (async () => {
     Dados.aoAutenticar((evento) => { if (evento === 'PASSWORD_RECOVERY') mostrarTela('#tela-nova-senha'); });
     try {
+      const chaveVisita = new URLSearchParams(location.search).get('v');
+      if (chaveVisita) { await abrirVisitante(chaveVisita); return; }
       const sessao = await Dados.iniciar();
       if (/type=recovery/.test(location.hash)) return;   // aguarda o evento PASSWORD_RECOVERY
       if (sessao && Dados.modo === 'nuvem' && expirou()) { await sairPorInatividade(); return; }

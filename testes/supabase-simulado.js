@@ -15,6 +15,17 @@
     const s = ler(), p = eu(s);
     if (!p) return falha('JWT expired');
     if (tabela.startsWith('membros')) return executarMembros(tabela, st, s, p);
+    if (tabela === 'mapa_links') {   // só admin (supabase/mapa_visitante.sql)
+      if (p.papel !== 'admin') return st.op === 'select' ? ok([]) : falha('new row violates row-level security policy');
+      s.mapa_links = s.mapa_links || [];
+      const alvo = (r) => st.filtros.every(([c, v]) => r[c] === v);
+      if (st.op === 'insert') {
+        const l = { chave: uid().replace(/-/g, ''), nome: st.dados[0].nome, criado_por: p.id, criado_em: new Date().toISOString(), desativado_em: null, acessos: 0 };
+        s.mapa_links.push(l); gravar(s); return ok(st.maybe || st.retornar ? l : null);
+      }
+      if (st.op === 'update') { s.mapa_links.filter(alvo).forEach((l) => Object.assign(l, st.dados)); gravar(s); return ok(null); }
+      return ok(s.mapa_links.filter(alvo).slice().reverse());
+    }
     let linhas = s[tabela];
     const filtra = (r) => st.filtros.every(([c, v]) => r[c] === v);
     if (tabela === 'perfis') {
@@ -217,6 +228,7 @@
       or(expr) { st.preds.push(predOr(expr)); return q; }, range(a, b) { st.faixa = [a, b]; return q; },
       upsert(d) { st.op = 'upsert'; st.dados = [].concat(d); return q; },
       maybeSingle() { st.maybe = true; return q; },
+      single() { st.maybe = true; return q; },
       insert(d) { st.op = 'insert'; st.dados = [].concat(d); return q; },
       update(d) { st.op = 'update'; st.dados = d; return q; },
       delete() { st.op = 'delete'; return q; },
@@ -278,6 +290,13 @@
         from: consulta,
         storage,
         async rpc(nome, args) {
+          if (nome === 'mapa_visitante') {   // sem login: só com chave ativa, só os campos do mapa
+            const s = ler(), l = (s.mapa_links || []).find((x) => x.chave === args.p_chave && !x.desativado_em);
+            if (!l) return falha('link_invalido');
+            l.acessos++; gravar(s);
+            return ok({ areas: s.areas.map(({ nome: n, setor, ordem }) => ({ nome: n, setor, ordem })),
+              congregacoes: s.congregacoes.map(({ id, nome: n, area, sede_area, bairro, localidade, lat, lng }) => ({ id, nome: n, area, sede_area, bairro, localidade, lat, lng })) });
+          }
           if (nome !== 'definir_sede') return rpcMembros(nome, args);
           const { cid } = args;
           const s = ler(), p = eu(s), c = s.congregacoes.find((x) => x.id === cid);
