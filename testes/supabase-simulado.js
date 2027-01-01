@@ -294,8 +294,8 @@
             const s = ler(), l = (s.mapa_links || []).find((x) => x.chave === args.p_chave && !x.desativado_em);
             if (!l) return falha('link_invalido');
             l.acessos++; gravar(s);
-            return ok({ areas: s.areas.map(({ nome: n, setor, ordem }) => ({ nome: n, setor, ordem })),
-              congregacoes: s.congregacoes.map(({ id, nome: n, area, sede_area, bairro, localidade, lat, lng }) => ({ id, nome: n, area, sede_area, bairro, localidade, lat, lng })) });
+            return ok({ areas: s.areas.map(({ nome: n, setor, ordem, responsavel }) => ({ nome: n, setor, ordem, responsavel })),
+              congregacoes: s.congregacoes.map(({ id, nome: n, area, sede_area, bairro, localidade, endereco, dirigente, lat, lng }) => ({ id, nome: n, area, sede_area, bairro, localidade, endereco, dirigente, lat, lng })) });
           }
           if (nome !== 'definir_sede') return rpcMembros(nome, args);
           const { cid } = args;

@@ -4,8 +4,8 @@
 --
 -- Como funciona:
 --   • O admin cria um link (ex.: "Pastores do distrito") e manda para quem quiser.
---   • Quem abre o link vê só o mapa: nome, área, setor, sede, bairro e posição de cada congregação.
---     Não vê nomes de pessoas (supervisor, dirigente), endereço, observações, membros nem nenhuma outra tela.
+--   • Quem abre o link vê só o mapa: nome, área, setor, sede, bairro, endereço, dirigente, supervisor da área
+--     e posição de cada congregação. Não vê observações, números de membros, foto, nem nenhuma outra tela.
 --   • O link pode ser desativado a qualquer momento; daí em diante ele para de abrir.
 -- =====================================================================
 
@@ -34,10 +34,10 @@ begin
    where chave = p_chave and desativado_em is null;
   if not found then raise exception 'link_invalido' using errcode = 'P0001'; end if;
   return jsonb_build_object(
-    'areas', (select coalesce(jsonb_agg(jsonb_build_object('nome', nome, 'setor', setor, 'ordem', ordem) order by ordem, nome), '[]'::jsonb)
+    'areas', (select coalesce(jsonb_agg(jsonb_build_object('nome', nome, 'setor', setor, 'ordem', ordem, 'responsavel', responsavel) order by ordem, nome), '[]'::jsonb)
               from public.areas),
     'congregacoes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'area', area, 'sede_area', sede_area,
-                       'bairro', bairro, 'localidade', localidade, 'lat', lat, 'lng', lng) order by nome), '[]'::jsonb)
+                       'bairro', bairro, 'localidade', localidade, 'endereco', endereco, 'dirigente', dirigente, 'lat', lat, 'lng', lng) order by nome), '[]'::jsonb)
                      from public.congregacoes));
 end $$;
 revoke all on function public.mapa_visitante(text) from public;

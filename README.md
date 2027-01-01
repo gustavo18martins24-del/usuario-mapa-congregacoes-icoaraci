@@ -64,8 +64,8 @@ Mapa interativo das **95 congregações** do distrito, com login para pastores e
 ### Mapa para visitantes
 - Banco: rode `supabase/mapa_visitante.sql` no SQL Editor (uma vez; pode rodar de novo).
 - No mapa, o admin toca em **Compartilhar**, dá um nome ao link (ex.: "Pastores do distrito") e envia. O link é `…/?v=<chave>`.
-- Quem abre o link vê só o mapa, sem login: nome, área, setor, sede, bairro e posição das congregações, e "Como chegar".
-  Não vê nomes de pessoas, endereços, observações, membros nem as outras telas. Os dados vêm da função `mapa_visitante`, que só responde com uma chave ativa.
+- Quem abre o link vê só o mapa, sem login: nome, área, setor, sede, bairro, endereço, dirigente, supervisor da área e posição das congregações, e "Como chegar".
+  Não vê observações, números de membros, população dos bairros, fotos nem as outras telas. Os dados vêm da função `mapa_visitante`, que só responde com uma chave ativa.
 - Um link pode ser desativado na mesma janela; a partir daí ele não abre mais. A janela mostra quantas vezes cada link foi aberto.
 
 ## Como colocar no ar

@@ -314,6 +314,11 @@
         l.on('click', (e) => {
           if (posicionando) return;
           const dentro = posicionadas().filter((c) => turf.booleanPointInPolygon(ponto(c), f));
+          if (visitante) {
+            L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent(`<div class="popup"><h3>${esc(p.nome)}</h3>
+              <p>${dentro.length ? `${dentro.length} ${dentro.length === 1 ? 'congregação' : 'congregações'}: ${dentro.map((c) => esc(c.nome)).join(', ')}` : 'Nenhuma congregação neste bairro.'}</p></div>`).openOn(mapa);
+            return;
+          }
           L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent(`<div class="popup"><h3>${esc(p.nome)}</h3>
             <p class="dica">Distrito ${esc(p.distrito)} (${esc(p.distrito_adm)}) · ${num(p.area_km2, 2)} km²</p>
             <table class="mini-tabela">
@@ -416,17 +421,17 @@
         <div class="fx-titulo"><h3>${esc(c.nome)}</h3>
           <div class="fx-chips">${setor ? `<span class="fx-chip">Setor ${setor}</span>` : ''}<span class="fx-chip">${esc(c.area)}</span><span class="fx-chip ${c.sede_area ? 'sede' : 'cong'}">${c.sede_area ? 'Sede' : 'Congregação'}</span></div></div>
       </header>
-      ${visitante ? '' : `<div class="fx-sup"><span class="fx-foto${podeFoto ? ' editavel' : ''}" ${podeFoto ? `data-foto-area="${esc(c.area)}" title="Trocar foto" role="button" tabindex="0"` : ''}>${foto}</span><div><small>${c.area === 'Manancial de Bênção' ? 'Dirigente' : 'Supervisor da área'}</small><b>${esc(sup)}</b></div></div>
-      <nav class="fx-abas" role="tablist">
+      <div class="fx-sup"><span class="fx-foto${podeFoto ? ' editavel' : ''}" ${podeFoto ? `data-foto-area="${esc(c.area)}" title="Trocar foto" role="button" tabindex="0"` : ''}>${foto}</span><div><small>${c.area === 'Manancial de Bênção' ? 'Dirigente' : 'Supervisor da área'}</small><b>${esc(sup)}</b></div></div>
+      ${visitante ? '' : `<nav class="fx-abas" role="tablist">
         <button data-fx="info" class="on">Ficha</button><button data-fx="membros">Membros</button><button data-fx="analise">Análise</button>
       </nav>`}
       <section class="fx-painel" data-fx-painel="info">
         <p>${FX.pino}${esc(c.bairro || bairroDe(c))}${c.localidade ? ` · ${esc(c.localidade)}` : ''}</p>
         ${c.endereco ? `<p><span class="fx-ic">🏠</span>${esc(c.endereco)}</p>` : ''}
-        ${!visitante && c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
+        ${c.dirigente && c.area !== 'Manancial de Bênção' ? `<p>${FX.pessoa}Dirigente: ${esc(c.dirigente)}</p>` : ''}
         ${sede && sede.id !== c.id && temPos(sede) ? `<p>${FX.sede}Sede da área: ${esc(sede.nome)} · <b>${km(distM(c, sede))}</b></p>` : ''}
         ${relHtml}
-        ${popInfl ? `<p>${FX.grupo}Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
+        ${popInfl && !visitante ? `<p>${FX.grupo}Área de influência: <b>${num(popInfl)}</b> hab. <span class="fx-dica">(IBGE 2022)</span></p>` : ''}
         ${c.area !== 'Manancial de Bênção' ? `<p>${FX.igreja}${daArea} ${daArea === 1 ? 'congregação' : 'congregações'} na ${esc(c.area)}</p>` : ''}
       </section>
       ${visitante ? '' : `<section class="fx-painel" data-fx-painel="membros" hidden>
@@ -1187,7 +1192,7 @@
   let visitante = false;
   async function abrirVisitante(chave) {
     visitante = true; document.body.classList.add('visitante');
-    document.title = 'Mapa das Congregações – AD Distrito Icoaraci'; $('#busca').placeholder = 'Buscar congregação, área ou bairro…';
+    document.title = 'Mapa das Congregações – AD Distrito Icoaraci';
     perfil = { papel: 'visitante', nome: 'Visitante' };
     aplicarPermissoes();
     if (Dados.modo !== 'nuvem') { mostrarTela('#tela-visita'); return; }

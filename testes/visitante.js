@@ -68,14 +68,16 @@ const preparar = async (ctx, estado) => {
   confere(!(await v.isVisible('.voltar-inicio')) && !(await v.isVisible('#abas-principais')) && !(await v.isVisible('#btn-compartilhar')), 'sem Início, sem abas Análise/Cadastro, sem Compartilhar');
   await v.screenshot({ path: path.join(SAIDA, 'v2-visitante-celular.png') });
   const html = await v.content();
-  confere(!/Supervisor Secreto|Dirigente Secreto|Rua Secreta|obs secreta/.test(html), 'nenhum nome de pessoa, endereço ou observação na página');
+  confere(!/obs secreta/.test(html) && /Supervisor Secreto/.test(html), 'lista mostra o supervisor da área; observações não aparecem');
   // abre uma ficha
   await v.$$eval('#lista details', (ds) => ds.forEach((d) => { d.open = true; }));
   await v.locator('#lista li[data-id]').nth(3).click(); await v.waitForTimeout(1500);
   await v.waitForSelector('.leaflet-popup .ficha', { timeout: 8000 });
   const pop = await v.textContent('.leaflet-popup .ficha');
-  confere(pop.includes('Como chegar') && !(await v.locator('.leaflet-popup .fx-sup, .leaflet-popup [data-fx=membros], .leaflet-popup [data-editar]').count()) && !/Supervisor|Dirigente/.test(pop),
-    'ficha da congregação: sem supervisor, dirigente, membros nem Editar; com Como chegar');
+  confere(pop.includes('Como chegar') && /Supervisor Secreto/.test(pop) && /Dirigente Secreto/.test(pop) && /Rua Secreta/.test(pop),
+    'ficha da congregação: supervisor, dirigente, endereço e Como chegar');
+  confere(!(await v.locator('.leaflet-popup [data-fx=membros], .leaflet-popup [data-fx=analise], .leaflet-popup [data-editar], .leaflet-popup [data-foto-area]').count()) && !/hab\.|membros/.test(pop),
+    'ficha sem membros, população, análise nem Editar');
   await v.screenshot({ path: path.join(SAIDA, 'v3-visitante-ficha.png') });
   // tentar ir para outras telas
   for (const rota of ['#inicio', '#membros', '#relatorio', '#admin']) {

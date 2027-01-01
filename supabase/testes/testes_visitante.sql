@@ -38,8 +38,11 @@ do $$ declare r jsonb; t text; begin
   assert jsonb_array_length(r -> 'congregacoes') = current_setting('t.total')::int, 'visitante não recebeu as congregações';
   assert jsonb_array_length(r -> 'areas') > 30, 'visitante não recebeu as áreas';
   t := r::text;
-  assert t !~ 'Secret', 'vazou nome de pessoa, endereço ou observação: ' || left(t, 200);
-  assert (select bool_and(not (e ? 'dirigente') and not (e ? 'endereco') and not (e ? 'membros')) from jsonb_array_elements(r -> 'congregacoes') e), 'campo proibido';
+  assert t !~ 'obs secreta', 'vazou observação';
+  assert (select bool_and(not (e ? 'observacoes') and not (e ? 'membros') and not (e ? 'congregados') and not (e ? 'membros_ref')) from jsonb_array_elements(r -> 'congregacoes') e), 'campo proibido';
+  assert (select bool_and(not (e ? 'foto')) from jsonb_array_elements(r -> 'areas') e), 'foto do supervisor foi junto';
+  assert exists (select 1 from jsonb_array_elements(r -> 'congregacoes') e where e ->> 'dirigente' = 'Dirigente Secreto' and e ->> 'endereco' = 'Rua Secreta 1'), 'dirigente e endereço não vieram';
+  assert exists (select 1 from jsonb_array_elements(r -> 'areas') e where e ->> 'responsavel' = 'Supervisor Secreto'), 'supervisor não veio';
   assert exists (select 1 from jsonb_array_elements(r -> 'congregacoes') e where e ->> 'nome' = 'Peniel' and (e ->> 'lat')::float = -1.30), 'posição não veio';
   foreach t in array array[current_setting('t.velha'), 'chave-falsa', '', null] loop
     begin perform public.mapa_visitante(t); raise exception 'link inválido abriu: %', t;
