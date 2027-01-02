@@ -211,7 +211,7 @@
     <!-- ABA: ANÁLISE -->
     <section id="aba-analise" class="aba">
       <details open>
-        <summary>Qual a distância entre duas congregações?</summary>
+        <summary>Distância entre duas congregações</summary>
         <label>De <select id="dist-a"></select></label>
         <label>Para <select id="dist-b"></select></label>
         <div class="linha">
@@ -222,32 +222,28 @@
       </details>
 
       <details open>
-        <summary>Como o distrito está dividido?</summary>
+        <summary>Camadas de estudo</summary>
         <label class="check"><input type="checkbox" id="cam-bairros" checked> Limites dos bairros</label>
         <label class="check"><input type="checkbox" id="cam-localidades" checked> Localidades (Tapajós, Eduardo Angelim)</label>
         <label class="check"><input type="checkbox" id="cam-territorio-setor"> Território de cada setor</label>
         <label class="check"><input type="checkbox" id="cam-territorio-area"> Território de cada área</label>
-        <label class="check"><input type="checkbox" id="cam-ligacoes"> Linha de cada congregação até a sede</label>
-      </details>
-
-      <details open>
-        <summary>Até onde cada congregação alcança?</summary>
-        <label class="check"><input type="checkbox" id="cam-voronoi"> Área atendida por cada uma (a mais próxima)</label>
-        <label class="check"><input type="checkbox" id="cam-raios"> Círculo de alcance</label>
+        <label class="check"><input type="checkbox" id="cam-ligacoes"> Ligações congregação → sede da área</label>
+        <label class="check"><input type="checkbox" id="cam-voronoi"> Áreas de influência (Voronoi)</label>
+        <label class="check"><input type="checkbox" id="cam-raios"> Raio de alcance</label>
         <div class="faixa">
-          <input type="range" id="raio" min="250" max="3000" step="250" value="1000" aria-label="Tamanho do círculo de alcance">
+          <input type="range" id="raio" min="250" max="3000" step="250" value="1000" aria-label="Raio de alcance">
           <span id="raio-valor">1,0 km</span>
         </div>
       </details>
 
       <details open>
-        <summary>Onde falta igreja?</summary>
-        <label>Colorir o mapa por
+        <summary>Estudo demográfico (IBGE – Censo 2022)</summary>
+        <label>Mapa temático por setor censitário
           <select id="tema-ibge">
-            <option value="">— nada —</option>
+            <option value="">— nenhum —</option>
             <option value="distancia">Distância até a congregação mais próxima</option>
-            <option value="densidade">Onde mora mais gente (densidade)</option>
-            <option value="renda">Renda média das famílias</option>
+            <option value="densidade">Densidade demográfica (hab/km²)</option>
+            <option value="renda">Renda média do responsável (R$)</option>
             <option value="fcu">Favelas e comunidades urbanas</option>
           </select>
         </label>
@@ -255,20 +251,20 @@
         <label>Distância considerada “perto” de uma congregação
           <select id="raio-acesso"><option value="500">500 m (~6 min a pé)</option><option value="1000" selected>1 km (~12 min a pé)</option><option value="1500">1,5 km (~18 min a pé)</option></select>
         </label>
-        <button id="btn-estudo" class="primario">Ver onde abrir novos trabalhos</button>
+        <button id="btn-estudo" class="primario">Gerar estudo</button>
         <div id="estudo-ibge"></div>
-        <p class="dica fonte">Fonte: IBGE, Censo Demográfico 2022: malha de setores censitários e bairros, agregados básicos e rendimento do responsável. A população de cada setor é atribuída à congregação mais próxima do seu centro (linha reta).</p>
+        <p class="dica">Fonte: IBGE, Censo Demográfico 2022: malha de setores censitários e bairros, agregados básicos e rendimento do responsável. A população de cada setor é atribuída à congregação mais próxima do seu centro (linha reta).</p>
       </details>
 
       <details>
-        <summary>Quem está longe da sede da área?</summary>
+        <summary>Sedes: distância das congregações até a sede da área</summary>
         <p class="dica">Para cada área: distância média e máxima até a sede. Em <b>laranja</b> estão as congregações que ficam <b>mais perto da sede de outra área</b> do que da sua. São candidatas a revisão da divisão de áreas.</p>
         <button id="btn-sedes" class="primario">Gerar relatório</button>
         <div id="tabela-sedes"></div>
       </details>
 
       <details>
-        <summary>Quais estão muito perto (ou isoladas)?</summary>
+        <summary>Congregação mais próxima de cada uma</summary>
         <p class="dica">Pares a menos de <b>500 m</b> aparecem em laranja (possível sobreposição). Congregações a mais de <b>2 km</b> da vizinha aparecem em azul (isoladas).</p>
         <button id="btn-vizinhos" class="primario">Gerar tabela</button>
         <div id="tabela-vizinhos"></div>

@@ -1040,7 +1040,7 @@
     camadas.ibge.clearLayers();
     const meu = ++nTema;
     const tema = $('#tema-ibge').value, leg = $('#legenda-ibge');
-    if (!tema) { leg.innerHTML = ''; mostrarLegendaTema(''); mapa.removeLayer(camadas.ibge); return; }
+    if (!tema) { leg.innerHTML = ''; mapa.removeLayer(camadas.ibge); return; }
     try { await carregarIBGE(); } catch { if (meu === nTema) leg.innerHTML = SEM_IBGE; return; }
     if (meu !== nTema) return;   // o tema foi trocado enquanto os setores carregavam
     const props = ibge.setores.features.map((f) => f.properties);
@@ -1058,7 +1058,7 @@
       const pop = props.filter((p) => p.fcu).reduce((s, p) => s + p.pop, 0), tot = props.reduce((s, p) => s + p.pop, 0);
       legenda = `<b>Favelas e comunidades urbanas (IBGE)</b><div><i style="background:${COR_FCU}"></i>setor em favela ou comunidade urbana: ${num(pop)} hab. (${num((100 * pop) / tot, 1)}%)</div>`;
     } else {
-      if (!posicionadas().length) { leg.innerHTML = '<p class="dica">Posicione congregações no mapa para ver este tema.</p>'; mostrarLegendaTema(''); return; }
+      if (!posicionadas().length) { leg.innerHTML = '<p class="dica">Posicione congregações no mapa para ver este tema.</p>'; return; }
       const qs = [500, 1000, 1500, 2500];
       const dist = new Map(acesso().map((s) => [s.f, s.prox?.d]));
       cor = (p, f) => AZUL[classe(dist.get(f), qs)];
@@ -1077,7 +1077,7 @@
       },
     }).addTo(camadas.ibge);
     camadas.ibge.addTo(mapa);
-    leg.innerHTML = legenda; mostrarLegendaTema(legenda);
+    leg.innerHTML = legenda;
     if (mapa.getZoom() > 14) enquadrarDistrito(true);
   }
   $('#tema-ibge').addEventListener('change', desenharTemaIBGE);
@@ -1157,10 +1157,7 @@
   Object.entries(camadasEstudo).forEach(([chk, [camada, desenhar]]) => $(chk).addEventListener('change', (e) => {
     if (e.target.checked) { desenhar?.(); camada.addTo(mapa); if (desenhar && mapa.getZoom() > 14) enquadrarDistrito(true); } else mapa.removeLayer(camada);
   }));
-  const legendaTema = L.control({ position: 'bottomleft' });
-  legendaTema.onAdd = () => { const d = L.DomUtil.create('div', 'legenda-tema'); d.hidden = true; L.DomEvent.disableClickPropagation(d); return d; };
-  legendaTema.addTo(mapa);
-  function mostrarLegendaTema(html) { const d = legendaTema.getContainer(); d.innerHTML = html; d.hidden = !html; }
+
   $('#raio').addEventListener('input', (e) => {
     $('#raio-valor').textContent = `${(e.target.value / 1000).toFixed(e.target.value % 1000 ? 2 : 1).replace('.', ',')} km`;
     if ($('#cam-raios').checked) desenharRaios();
