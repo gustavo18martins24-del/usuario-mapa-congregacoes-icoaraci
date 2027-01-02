@@ -141,3 +141,6 @@
   .ficha-aberta .leaflet-top { opacity: 0; pointer-events: none; }
   .leaflet-top { transition: opacity .2s; }
 }
+
+/* ---------- link de visitante: só o essencial (sem satélite, imprimir e "Distrito") ---------- */
+body.visitante .troca-base, body.visitante .botao-imprimir, body.visitante .botao-distrito { display: none !important; }

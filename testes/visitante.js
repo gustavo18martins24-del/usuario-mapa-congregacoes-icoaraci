@@ -67,6 +67,7 @@ const preparar = async (ctx, estado) => {
   confere(await v.isVisible('#app') && !(await v.isVisible('#tela-login')), 'link abre o mapa direto, sem login');
   confere(await v.locator('.leaflet-marker-icon').count() > 50, 'visitante vê as congregações no mapa');
   confere(!(await v.isVisible('.voltar-inicio')) && !(await v.isVisible('#abas-principais')) && !(await v.isVisible('#btn-compartilhar')), 'sem Início, sem abas Análise/Cadastro, sem Compartilhar');
+  confere(await v.locator('.troca-base, .botao-imprimir, .botao-distrito').evaluateAll((els) => els.length > 0 && els.every((e) => !e.offsetParent)), 'sem Satélite, Imprimir e Distrito para o visitante');
   await v.screenshot({ path: path.join(SAIDA, 'v2-visitante-celular.png') });
   const html = await v.content();
   confere(!/obs secreta/.test(html) && /Supervisor Secreto/.test(html), 'lista mostra o supervisor da área; observações não aparecem');
