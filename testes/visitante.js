@@ -80,6 +80,17 @@ const preparar = async (ctx, estado) => {
   confere(!(await v.locator('.leaflet-popup [data-fx=membros], .leaflet-popup [data-fx=analise], .leaflet-popup [data-editar], .leaflet-popup [data-foto-area]').count()) && !/hab\.|membros/.test(pop),
     'ficha sem membros, população, análise nem Editar');
   await v.screenshot({ path: path.join(SAIDA, 'v3-visitante-ficha.png') });
+  // fichas longe umas das outras: o mapa voa e a ficha tem de abrir inteira (antes abria no meio do voo, cortada no topo)
+  const ids = await v.$$eval('#lista li[data-id]', (ls) => ls.map((l) => l.dataset.id));
+  let inteiras = 0;
+  for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1], ids[5]]) {
+    await v.evaluate((i) => document.querySelector(`#lista li[data-id="${i}"]`).click(), id); await v.waitForTimeout(2500);
+    const bb = await v.locator('.leaflet-popup').boundingBox(), tela = v.viewportSize();
+    if (bb && bb.y >= 40 && bb.x >= 0 && bb.x + bb.width <= tela.width && bb.y + bb.height <= tela.height) inteiras++;
+  }
+  await v.evaluate((i) => document.querySelector(`#lista li[data-id="${i}"]`).click(), ids[5]); await v.waitForTimeout(1500);
+  confere(await v.locator('.leaflet-popup .ficha').count() === 1, 'tocar de novo na mesma congregação reabre a ficha');
+  confere(inteiras === 4, `ficha abre inteira na tela, fora dos botões do mapa (${inteiras} de 4)`);
   await v.locator('.leaflet-popup-close-button').click().catch(() => {});
   await v.locator('#lista li[data-id="c1"]').click(); await v.waitForTimeout(1500);
   const popTC = await v.textContent('.leaflet-popup .ficha');

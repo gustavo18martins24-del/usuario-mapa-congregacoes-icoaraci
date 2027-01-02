@@ -368,7 +368,7 @@
       const m = L.marker([c.lat, c.lng], {
         icon: icone, draggable: arrastar && podeEditar(c), title: `${c.nome} – ${c.area}`,
         zIndexOffset: tipo === 'comum' ? 0 : 1000, opacity: 1,
-      }).bindPopup(() => popupCongregacao(c), { minWidth: 280, maxWidth: 300, className: 'popup-ficha', autoPanPaddingTopLeft: [20, 30], autoPanPaddingBottomRight: [20, 20] });
+      }).bindPopup(() => popupCongregacao(c), { minWidth: 280, maxWidth: 300, className: 'popup-ficha' });
       m.on('dragend', async () => {
         const ll = m.getLatLng();
         await salvarCongregacao({ ...c, lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }, { recalcularBairro: true });
@@ -454,9 +454,19 @@
         ${podeEditar(c) ? `<a class="fx-btn leve" href="#" data-editar="${esc(c.id)}">Editar</a>` : ''}
       </footer></div>`;
   }
+  // Folga para a ficha não abrir embaixo do painel (à esquerda no computador, embaixo no celular) nem dos botões do topo.
+  function folgaFicha(popup) {
+    const pn = $('#painel'), aberto = !pn.classList.contains('oculto'), cel = innerWidth <= 760;
+    const baixo = cel && aberto ? Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top) : 0;
+    popup.options.autoPanPaddingTopLeft = L.point((!cel && aberto ? pn.offsetWidth : 0) + 16, 64);
+    popup.options.autoPanPaddingBottomRight = L.point(16, baixo + 16);
+    popup._adjustPan();
+  }
   mapa.on('popupopen', (e) => {
+    folgaFicha(e.popup);
     const el = e.popup.getElement();
     el?.querySelectorAll('[data-fx]').forEach((bt) => bt.addEventListener('click', () => {
+      if (!e.popup.isOpen()) return;   // ficha já fechando
       el.querySelectorAll('[data-fx]').forEach((x) => x.classList.toggle('on', x === bt));
       el.querySelectorAll('[data-fx-painel]').forEach((p) => { p.hidden = p.dataset.fxPainel !== bt.dataset.fx; });
       e.popup._updateLayout(); e.popup._updatePosition(); e.popup._adjustPan();
@@ -561,11 +571,15 @@
     ['#dist-a', '#dist-b'].forEach((s, i) => { const v = $(s).value; $(s).innerHTML = opts; $(s).value = v || $(s).options[i]?.value || ''; });
     $('#form-congregacao [name=area]').innerHTML = areas.map((a) => `<option>${esc(a.nome)}</option>`).join('');
   }
+  // A ficha só abre quando o mapa termina de voar (aberta no meio do voo, ela ficava cortada no topo).
+  let voo = 0;
   function irPara(c) {
     if (!temPos(c)) return;
+    if (innerWidth <= 760) painelRecolhido(true, false);
+    mapa.closePopup();
+    const meu = ++voo;
+    mapa.once('moveend', () => { if (meu === voo) marcadores.get(c.id)?.openPopup(); });
     mapa.flyTo([c.lat, c.lng], Math.max(mapa.getZoom(), 16));
-    setTimeout(() => marcadores.get(c.id)?.openPopup(), 400);
-    if (innerWidth <= 760) $('#painel').classList.add('oculto');
   }
   function cliqueLista(e) {
     const li = e.target.closest('li[data-id]'); if (!li) return;
@@ -646,7 +660,7 @@
   // ---------- Posicionar ----------
   function iniciarPosicionamento(c) {
     if (!podeEditar(c)) return;
-    posicionando = c;
+    posicionando = c; mapa.closePopup();
     $('#instrucao').innerHTML = `Clique no mapa para posicionar: <b>${esc(c.nome)}</b> (${esc(c.area)}) <button id="cancelar-pos">Cancelar</button>`;
     $('#instrucao').hidden = false; mapa.getContainer().style.cursor = 'crosshair';
     mapa.getContainer().classList.add('posicionando');
@@ -685,20 +699,24 @@
   $('#modo-edicao').addEventListener('change', desenharMarcadores);
 
   // Busca de ruas (Nominatim), limitada à Grande Belém.
-  let tBusca;
+  let tBusca, nBusca = 0;
   $('#busca-endereco').addEventListener('input', (e) => {
     clearTimeout(tBusca);
-    const q = e.target.value.trim(); if (q.length < 4) { $('#resultado-endereco').innerHTML = ''; return; }
+    const q = e.target.value.trim(); if (q.length < 4) { nBusca++; $('#resultado-endereco').innerHTML = ''; return; }
+    const meu = ++nBusca;
     tBusca = setTimeout(async () => {
       const p = new URLSearchParams({ q: `${q}, Belém, Pará`, format: 'jsonv2', limit: 6, viewbox: '-48.56,-1.20,-48.36,-1.45', bounded: 1, 'accept-language': 'pt-BR' });
       try {
         const res = await (await fetch(`https://nominatim.openstreetmap.org/search?${p}`)).json();
+        if (meu !== nBusca) return;
         $('#resultado-endereco').innerHTML = res.length ? res.map((r) => `<li data-lat="${r.lat}" data-lng="${r.lon}">${esc(r.display_name.split(', Belém')[0])}</li>`).join('') : '<li class="dica">Nada encontrado.</li>';
-      } catch { $('#resultado-endereco').innerHTML = '<li class="dica">Busca indisponível no momento.</li>'; }
+      } catch { if (meu === nBusca) $('#resultado-endereco').innerHTML = '<li class="dica">Busca indisponível no momento.</li>'; }
     }, 600);
   });
   $('#resultado-endereco').addEventListener('click', (e) => {
-    const li = e.target.closest('li[data-lat]'); if (li) mapa.flyTo([+li.dataset.lat, +li.dataset.lng], 18);
+    const li = e.target.closest('li[data-lat]'); if (!li) return;
+    if (innerWidth <= 760) painelRecolhido(true, false);
+    mapa.flyTo([+li.dataset.lat, +li.dataset.lng], 18);
   });
 
   // ================= ANÁLISES =================
@@ -708,11 +726,13 @@
     const j = await r.json(); if (j.code !== 'Ok') throw new Error(j.code);
     return j.routes[0];
   }
+  let nCalculo = 0;
   $('#btn-distancia').addEventListener('click', async () => {
     const a = congregacoes.find((c) => c.id === $('#dist-a').value), b = congregacoes.find((c) => c.id === $('#dist-b').value);
     const out = $('#resultado-distancia');
     if (!a || !b || a === b) { out.textContent = 'Escolha duas congregações diferentes.'; return; }
     camadas.rota.clearLayers();
+    const meu = ++nCalculo;
     const reta = distM(a, b);
     L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: '#475569', dashArray: '6 6', weight: 2 }).addTo(camadas.rota);
     out.innerHTML = `<p>Linha reta: <span class="num">${km(reta)}</span></p><p class="dica">Calculando rotas pelas ruas…</p>`;
@@ -721,6 +741,7 @@
       rotaOSRM('https://router.project-osrm.org', 'driving', a, b),
       rotaOSRM('https://routing.openstreetmap.de/routed-foot', 'foot', a, b),
     ]);
+    if (meu !== nCalculo) return;   // outro cálculo (ou Limpar) veio depois
     let html = `<p>Linha reta: <span class="num">${km(reta)}</span></p>`;
     if (carro.status === 'fulfilled') {
       L.geoJSON(carro.value.geometry, { style: { color: '#0b6e4f', weight: 5, opacity: 0.8 } }).addTo(camadas.rota);
@@ -734,7 +755,7 @@
     else if (carro.status === 'fulfilled') html += `<p class="dica">Índice de sinuosidade: ${(carro.value.distance / reta).toFixed(2).replace('.', ',')} (quanto maior, mais as ruas obrigam a contornar).</p>`;
     out.innerHTML = html;
   });
-  $('#btn-limpar-rota').addEventListener('click', () => { camadas.rota.clearLayers(); $('#resultado-distancia').innerHTML = ''; });
+  $('#btn-limpar-rota').addEventListener('click', () => { nCalculo++; camadas.rota.clearLayers(); $('#resultado-distancia').innerHTML = ''; });
 
   // Relatório das sedes: distância até a sede da área e congregações mais próximas da sede de outra área.
   $('#btn-sedes').addEventListener('click', () => {
@@ -832,15 +853,22 @@
   const COR_FCU = '#6250d6';
   let ibge = null;          // { setores, centros: [{ lat, lng, pop, f }] }
   let cacheAcesso = null;   // congregação mais próxima de cada setor (recalcula quando o mapa muda)
+  let carregandoIBGE = null;   // um só download, mesmo com vários pedidos ao mesmo tempo
   async function carregarIBGE() {
     if (ibge) return ibge;
-    const setores = await (await fetch('data/ibge_setores.geojson')).json();
-    ibge = { setores, centros: setores.features.map((f) => {
-      const [lng, lat] = turf.pointOnFeature(f).geometry.coordinates;
-      return { lat, lng, pop: f.properties.pop, f };
-    }) };
-    return ibge;
+    if (!carregandoIBGE) carregandoIBGE = (async () => {
+      const r = await fetch('data/ibge_setores.geojson');
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const setores = await r.json();
+      ibge = { setores, centros: setores.features.map((f) => {
+        const [lng, lat] = turf.pointOnFeature(f).geometry.coordinates;
+        return { lat, lng, pop: f.properties.pop, f };
+      }) };
+      return ibge;
+    })().finally(() => { carregandoIBGE = null; });
+    return carregandoIBGE;
   }
+  const SEM_IBGE = '<p class="dica">Não foi possível carregar os dados do IBGE agora. Verifique a internet e tente de novo.</p>';
   function acesso() {
     if (cacheAcesso) return cacheAcesso;
     const ps = posicionadas();
@@ -862,11 +890,14 @@
     const rot = cores.slice(0, qs.length + 1).map((_, i) => i === 0 ? `até ${fmt(qs[0])}` : i === qs.length ? `mais de ${fmt(qs[i - 1])}` : `${fmt(qs[i - 1])} – ${fmt(qs[i])}`);
     return `<b>${titulo}</b>` + rot.map((r, i) => `<div><i style="background:${cores[i]}"></i>${r}</div>`).join('');
   }
+  let nTema = 0;
   async function desenharTemaIBGE() {
     camadas.ibge.clearLayers();
+    const meu = ++nTema;
     const tema = $('#tema-ibge').value, leg = $('#legenda-ibge');
     if (!tema) { leg.innerHTML = ''; mapa.removeLayer(camadas.ibge); return; }
-    await carregarIBGE();
+    try { await carregarIBGE(); } catch { if (meu === nTema) leg.innerHTML = SEM_IBGE; return; }
+    if (meu !== nTema) return;   // o tema foi trocado enquanto os setores carregavam
     const props = ibge.setores.features.map((f) => f.properties);
     let cor, legenda;
     if (tema === 'densidade') {
@@ -907,7 +938,7 @@
 
   $('#btn-estudo').addEventListener('click', async () => {
     const out = $('#estudo-ibge');
-    await carregarIBGE();
+    try { await carregarIBGE(); } catch { out.innerHTML = SEM_IBGE; return; }
     const ps = posicionadas();
     if (!ps.length) { out.innerHTML = '<p class="dica">Posicione as congregações no mapa para gerar o estudo.</p>'; return; }
     const R = +$('#raio-acesso').value, ac = acesso();
@@ -962,7 +993,7 @@
   $('#estudo-ibge').addEventListener('click', (e) => {
     const tr = e.target.closest('[data-vazio]'); if (!tr) return;
     const x = ultimoEstudo.vazios[+tr.dataset.vazio];
-    camadas.rota.clearLayers();
+    nCalculo++; camadas.rota.clearLayers();
     L.geoJSON(x.f, { style: { color: '#d7303a', weight: 3, fillOpacity: 0.1 } }).addTo(camadas.rota);
     L.polyline([[x.lat, x.lng], [x.prox.c.lat, x.prox.c.lng]], { color: '#d7303a', dashArray: '6 6', weight: 2 })
       .bindTooltip(`${km(x.prox.d)} até ${esc(x.prox.c.nome)}`, { permanent: true }).addTo(camadas.rota);
