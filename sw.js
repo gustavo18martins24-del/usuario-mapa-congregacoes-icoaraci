@@ -1,9 +1,9 @@
 // Service worker: torna o site instalável e sempre busca a versão mais nova na rede.
 // O cache só serve de reserva quando estiver sem internet. Por isso as telas e o código
 // principal são guardados já na instalação; os demais arquivos, na primeira vez que forem usados.
-const CACHE = 'secretaria-v4';
+const CACHE = 'secretaria-v5';
 const ESSENCIAIS = [
-  './', 'index.html', 'imprimir.html', 'manifest.webmanifest', 'css/estilo.css', 'css/tema.css',
+  './', 'index.html', 'imprimir.html', 'manifest.webmanifest', 'css/estilo.css', 'css/tema.css', 'css/mapa.css',
   'fontes/inter.woff2', 'fontes/instrument-serif.woff2', 'fontes/newsreader.woff2',
   'js/config.js', 'js/dados.js', 'js/membros.js', 'js/app.js', 'js/mapa-base.js',
   'vendor/leaflet.css', 'vendor/leaflet.js', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js', 'vendor/leaflet-maplibre-gl.js',

@@ -71,7 +71,7 @@
     const contorno = sede ? `<path d="${PINO}" fill="none" stroke="${PALETA.carvao}" stroke-width="5"/>` : '';
     return `<svg class="svg-pino" width="${w}" height="${Math.round(w * 1.3)}" viewBox="0 0 40 52" aria-hidden="true">${contorno}<path d="${PINO}" fill="${corpo}" stroke="${sede ? PALETA.creme : borda === PALETA.carvao ? '#ffffff' : PALETA.creme}" stroke-width="2.5"/>${glifo}</svg>`;
   }
-  const seloSetor = (setor) => (setor ? `<span class="num-setor" title="Setor ${setor}">${setor}</span>` : '');
+  const chipSetor = (setor) => (setor ? `<span class="chip-setor" style="--c:${COR_SETOR[setor] || COR_SEM_SETOR}">Setor ${setor}</span>` : '');
   const miniPino = (c) => `<span class="mini-pino">${svgPino(ehSedeVisual(c), 20, setorDe(c), c.area)}</span>`;
 
   // Padroniza a grafia da área: "1", "01", "AREA 1", "1ª Área", "Área-01" → "Área 1".
@@ -191,16 +191,47 @@
   const ruas = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
   const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' });
-  const controleCamadas = L.control.layers({ 'Ruas (OpenStreetMap)': ruas, 'Satélite': satelite }, null, { position: 'topright' }).addTo(mapa);
-  // Mapa da Secretaria (vetorial, nomes oficiais do IBGE) vira a base padrão; se o navegador não suportar, fica o OSM.
+  // Duas escolhas simples: "Mapa" (o da Secretaria, com nomes oficiais; se o navegador não suportar, o OpenStreetMap) e "Satélite".
+  let baseMapa = ruas, vetorial = null;
+  function trocarBase(qual) {
+    const alvo = qual === 'satelite' ? satelite : baseMapa;
+    [ruas, satelite, vetorial].forEach((l) => { if (l && l !== alvo && mapa.hasLayer(l)) mapa.removeLayer(l); });
+    if (!mapa.hasLayer(alvo)) alvo.addTo(mapa);
+    $$('.troca-base button').forEach((b) => b.classList.toggle('ativa', b.dataset.base === qual));
+  }
+  const TrocaBase = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      const d = L.DomUtil.create('div', 'troca-base');
+      d.setAttribute('role', 'group'); d.setAttribute('aria-label', 'Tipo de mapa');
+      d.innerHTML = '<button type="button" data-base="mapa" class="ativa">Mapa</button><button type="button" data-base="satelite">Satélite</button>';
+      L.DomEvent.disableClickPropagation(d);
+      d.addEventListener('click', (e) => { const b = e.target.closest('[data-base]'); if (b) trocarBase(b.dataset.base); });
+      return d;
+    },
+  });
+  new TrocaBase().addTo(mapa);
   (async () => {
     try {
-      const vetorial = await MapaBase.criarCamada();
+      vetorial = await MapaBase.criarCamada();
       if (!vetorial) return;
-      controleCamadas.addBaseLayer(vetorial, 'Mapa da Secretaria (nomes oficiais)');
+      baseMapa = vetorial;
       if (mapa.hasLayer(ruas)) { vetorial.addTo(mapa); mapa.removeLayer(ruas); }
     } catch (err) { console.warn('Mapa vetorial indisponível; usando o OpenStreetMap.', err); }
   })();
+  // ---- 4) Botão "Distrito": volta a mostrar o distrito inteiro
+  const BotaoDistrito = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const b = L.DomUtil.create('button', 'botao-distrito');
+      b.type = 'button'; b.title = 'Ver o distrito inteiro';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.2"/></svg><span>Distrito</span>';
+      L.DomEvent.disableClickPropagation(b);
+      b.addEventListener('click', () => { vistaAntes = null; mapa.closePopup(); enquadrarDistrito(true); });
+      return b;
+    },
+  });
+  new BotaoDistrito().addTo(mapa);
   // Escala editável: mostra a distância da barra; clicando, dá para digitar uma distância (ex.: "750 m", "2,5 km")
   // e o mapa ajusta o zoom para que a barra represente exatamente esse valor.
   const Escala = L.Control.extend({
@@ -296,8 +327,33 @@
     const z = mapa.getZoom();
     document.body.classList.toggle('sem-rotulos', z < 15);
     document.body.classList.toggle('sem-rotulos-sede', z < 14);
+    document.body.classList.toggle('mapa-longe', z < 15);   // de longe, pinos viram bolinhas na cor do setor
   };
   mapa.on('zoomend', zoomRotulos); zoomRotulos();
+  // Rótulos que esbarram em outro ficam escondidos. Prioridade: ficha aberta, sede, congregação, localidade, bairro.
+  let tRotulos = 0;
+  const agendarRotulos = () => { cancelAnimationFrame(tRotulos); tRotulos = requestAnimationFrame(arrumarRotulos); };
+  function arrumarRotulos() {
+    const caixas = [], pinos = [], longe = document.body.classList.contains('mapa-longe');
+    $$('#mapa .marcador:not(.apagada)').forEach((m) => {
+      const r = m.getBoundingClientRect(), d = m.classList.contains('sede') ? 10 : 6;
+      pinos.push({ dono: m, ...(longe ? { left: r.left + r.width / 2 - d, right: r.left + r.width / 2 + d, top: r.bottom - d, bottom: r.bottom + d }
+        : { left: r.left + 3, right: r.right - 3, top: r.top + 2, bottom: r.bottom - 4 }) });
+    });
+    const bateEm = (r, k) => r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1;
+    const cabe = (el) => {
+      const r = el.getBoundingClientRect(); if (!r.width) return true;
+      const dono = el.parentElement;
+      const bate = caixas.some((k) => bateEm(r, k)) || pinos.some((k) => k.dono !== dono && bateEm(r, k));
+      if (!bate) caixas.push(r);
+      return !bate;
+    };
+    const peso = (el) => { const m = el.parentElement; return m.classList.contains('selecionada') ? 0 : m.classList.contains('sede') ? 1 : 2; };
+    const rot = $$('#mapa .marcador:not(.apagada) .rotulo').filter((el) => getComputedStyle(el).display !== 'none');
+    rot.sort((a, b) => peso(a) - peso(b)).forEach((el) => el.classList.toggle('rotulo-oculto', !cabe(el)));
+    [...$$('#mapa .rotulo-localidade'), ...$$('#mapa .rotulo-bairro')].forEach((el) => el.classList.toggle('rotulo-oculto', !cabe(el)));
+  }
+  mapa.on('zoomend moveend', agendarRotulos);
 
   // ---------- Bairros e localidades ----------
   async function carregarGeografia() {
@@ -356,25 +412,52 @@
   function desenharMarcadores() {
     camadas.marcadores.clearLayers(); marcadores.clear();
     const arrastar = $('#modo-edicao').checked;
-    const fs = /^\d$/.test(filtroAba) ? filtroAba : '', fa = '', so = filtroAba === 'sedes';
     posicionadas().forEach((c) => {
-      const apagada = (fs && String(setorDe(c)) !== fs) || (fa && c.area !== fa) || (so && !c.sede_area);
+      const apagada = apagadaNoFiltro(c);
       const tipo = ehSedeVisual(c) ? 'sede' : 'comum';
       const w = tipo === 'sede' ? 34 : 28, h = Math.round(w * 1.3);
+      const st = setorDe(c), cor = COR_SETOR[st] || PALETA.teal, tinta = SETOR_CLARO.has(st) ? PALETA.carvao : '#fff';
       const icone = L.divIcon({
         className: '', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4],
-        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}">${svgPino(tipo === 'sede', w, setorDe(c), c.area)}<div class="rotulo">${esc(c.nome)}</div></div>`,
+        html: `<div class="marcador ${tipo}${apagada ? ' apagada' : ''}${selecionadaId === c.id ? ' selecionada' : ''}" style="--cor:${cor};--tinta:${tinta}" data-num="${tipo === 'sede' ? esc(numeroArea(c.area)) : ''}">${svgPino(tipo === 'sede', w, st, c.area)}<div class="rotulo">${esc(c.nome)}</div></div>`,
       });
       const m = L.marker([c.lat, c.lng], {
         icon: icone, draggable: arrastar && podeEditar(c), title: `${c.nome} – ${c.area}`,
         zIndexOffset: tipo === 'comum' ? 0 : 1000, opacity: 1,
       }).bindPopup(() => popupCongregacao(c), { minWidth: 280, maxWidth: 300, className: 'popup-ficha' });
+      m._zBase = tipo === 'comum' ? 0 : 1000;
+      if (selecionadaId === c.id) m.setZIndexOffset(3000);
+      m.on('popupopen', () => selecionar(c.id));
+      m.on('popupclose', () => { if (selecionadaId === c.id) selecionar(null); });
       m.on('dragend', async () => {
         const ll = m.getLatLng();
         await salvarCongregacao({ ...c, lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }, { recalcularBairro: true });
       });
       m.addTo(camadas.marcadores); marcadores.set(c.id, m);
     });
+    agendarRotulos();
+  }
+  // ---- 4) congregação aberta fica marcada no mapa e na lista
+  let selecionadaId = null;
+  function selecionar(id) {
+    if (selecionadaId && marcadores.get(selecionadaId)) { const m = marcadores.get(selecionadaId); m.setZIndexOffset(m._zBase || 0); }
+    selecionadaId = id;
+    $$('#mapa .marcador.selecionada, #lista li.selecionada').forEach((x) => x.classList.remove('selecionada'));
+    if (id) {
+      const m = marcadores.get(id);
+      if (m) { m.setZIndexOffset(3000); m.getElement()?.querySelector('.marcador')?.classList.add('selecionada'); }
+      $(`#lista li[data-id="${CSS.escape(id)}"]`)?.classList.add('selecionada');
+    }
+    agendarRotulos();
+  }
+  // Filtro de setor, "Sedes" e busca apagam no mapa o que não combina (sem redesenhar os marcadores).
+  function apagadaNoFiltro(c) {
+    const fs = /^\d$/.test(filtroAba) ? filtroAba : '', q = norm($('#busca').value);
+    return (fs && String(setorDe(c)) !== fs) || (filtroAba === 'sedes' && !c.sede_area) || (!!q && !casaBusca(c, q));
+  }
+  function aplicarApagadas() {
+    posicionadas().forEach((c) => marcadores.get(c.id)?.getElement()?.querySelector('.marcador')?.classList.toggle('apagada', apagadaNoFiltro(c)));
+    agendarRotulos();
   }
   // Foto do supervisor: reduzida no próprio navegador (até 240 px, JPEG) e guardada na tabela de áreas.
   function escolherFoto(area, popup) {
@@ -457,11 +540,23 @@
   // Folga para a ficha não abrir embaixo do painel (à esquerda no computador, embaixo no celular) nem dos botões do topo.
   function folgaFicha(popup) {
     const pn = $('#painel'), aberto = !pn.classList.contains('oculto'), cel = innerWidth <= 760;
-    const baixo = cel && aberto ? Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top) : 0;
-    popup.options.autoPanPaddingTopLeft = L.point((!cel && aberto ? pn.offsetWidth : 0) + 16, 64);
+    const baixo = cel ? Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top) : 0;
+    popup.options.autoPanPaddingTopLeft = L.point((!cel && aberto ? pn.offsetWidth : 0) + 16, cel ? 68 : 16);
     popup.options.autoPanPaddingBottomRight = L.point(16, baixo + 16);
     popup._adjustPan();
   }
+  mapa.on('popupclose', (e) => {
+    if (trocandoFicha || !vistaAntes) return;
+    if (!e.popup._source || !mapa.hasLayer(e.popup._source)) { vistaAntes = null; return; }   // marcador redesenhado (salvou)
+    setTimeout(() => {
+      if (mapa._popup && mapa._popup.isOpen()) return;   // abriu outra ficha: a vista de antes vale para quando ela fechar
+      const v = vistaAntes; vistaAntes = null; if (!v) return;
+      mapa.flyTo(v.centro, v.zoom, { duration: 0.6 });
+      if (innerWidth <= 760 && v.painel) alturaPainel(v.painel);
+    }, 0);
+  });
+  mapa.on('popupopen', () => document.body.classList.add('ficha-aberta'));
+  mapa.on('popupclose', () => setTimeout(() => { if (!(mapa._popup && mapa._popup.isOpen())) document.body.classList.remove('ficha-aberta'); }, 0));
   mapa.on('popupopen', (e) => {
     folgaFicha(e.popup);
     const el = e.popup.getElement();
@@ -495,7 +590,7 @@
       cs.sort((x, y) => (y.sede_area - x.sede_area) || x.nome.localeCompare(y.nome, 'pt-BR'));
       const semSede = !ESPECIAIS.includes(nome) && !congregacoes.some((c) => c.area === nome && c.sede_area);
       return `<div class="grupo-area"><div class="cab-area">
-          <b>${esc(rotuloArea(nome))}</b><span>${setorDaArea(nome) ? `Setor ${seloSetor(setorDaArea(nome))}` : 'sem setor'}</span>
+          <b>${esc(rotuloArea(nome))}</b>${chipSetor(setorDaArea(nome)) || '<span>sem setor</span>'}
           ${semSede ? '<span class="etiqueta alerta" title="Defina a sede desta área">sem sede</span>' : ''}</div>
         ${a.responsavel ? `<div class="responsavel">${esc(a.responsavel)}</div>` : ''}
         <ul class="lista">${cs.map((c) => itemCongregacao(c, comBotao)).join('')}</ul></div>`;
@@ -507,9 +602,9 @@
   function filtrar() {
     const q = norm($('#busca').value);
     const fs = /^\d$/.test(filtroAba) ? filtroAba : '', so = filtroAba === 'sedes';
-    return congregacoes.filter((c) => (!fs || String(setorDe(c)) === fs) && (!so || c.sede_area) &&
-      (!q || norm(`${c.nome} ${c.area} ${c.bairro} ${c.localidade} ${areaDe(c.area)?.responsavel} setor ${setorDe(c)}`).includes(q)));
+    return congregacoes.filter((c) => (!fs || String(setorDe(c)) === fs) && (!so || c.sede_area) && (!q || casaBusca(c, q)));
   }
+  const casaBusca = (c, q) => norm(`${c.nome} ${c.area} ${c.bairro} ${c.localidade} ${areaDe(c.area)?.responsavel} setor ${setorDe(c)}`).includes(q);
   function cartoesArea(lista) {
     const busca = !!$('#busca').value.trim(), soSedes = filtroAba === 'sedes';
     const porArea = new Map();
@@ -521,8 +616,8 @@
       const semSede = !ESPECIAIS.includes(nome) && !sede;
       const fora = cs.filter((c) => !temPos(c)).length;
       return `<details class="cartao-area" data-area="${esc(nome)}" ${aberta ? 'open' : ''}>
-        <summary>${seloSetor(setorDaArea(nome)) || '<span class="num-setor vazio" title="Sem setor">–</span>'}
-          <span class="txt"><b>${esc(nome)}</b>
+        <summary>
+          <span class="txt"><span class="l1"><b>${esc(nome)}</b>${chipSetor(setorDaArea(nome))}</span>
             <span class="meta">${total} cong.${sede ? ` · sede ${esc(sede.nome)}` : ''}${fora ? ` · ${fora} fora do mapa` : ''}</span></span>
           ${semSede ? '<span class="etiqueta alerta">sem sede</span>' : ''}<span class="seta" aria-hidden="true"></span></summary>
         <div class="conteudo">
@@ -540,6 +635,7 @@
       <span class="barra" title="${Math.round(pct)}% posicionadas"><i style="width:${Math.max(pct, 1.5)}%"></i></span>
       <span><b>${sedes}</b>/${nAreas} sedes</span>`;
     $('#lista').innerHTML = itens.length ? cartoesArea(itens) : '<p class="dica">Nenhuma congregação encontrada.</p>';
+    if (selecionadaId) $(`#lista li[data-id="${CSS.escape(selecionadaId)}"]`)?.classList.add('selecionada');
   }
   $('#lista').addEventListener('toggle', (e) => {
     const d = e.target.closest?.('details[data-area]');
@@ -549,7 +645,7 @@
   $$('#abas-setor button').forEach((b) => b.addEventListener('click', () => {
     filtroAba = b.dataset.filtro;
     $$('#abas-setor button').forEach((x) => { x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', String(x === b)); });
-    desenharLista(); desenharMarcadores();
+    desenharLista(); aplicarApagadas();
     const sel = posicionadas().filter((c) => filtrar().includes(c));
     if (sel.length && /^\d$/.test(filtroAba)) mapa.fitBounds(L.latLngBounds(sel.map((c) => [c.lat, c.lng])).pad(0.3), { maxZoom: 16, ...folgaPainel() });
   }));
@@ -558,9 +654,16 @@
   const legendaMapa = L.control({ position: 'bottomleft' });
   legendaMapa.onAdd = () => {
     const d = L.DomUtil.create('div', 'legenda-mapa');
-    d.innerHTML = [1, 2, 3, 4, 5].map((st) => `<span><i class="leg-setor" style="background:${COR_SETOR[st]}"></i>Setor ${st}</span>`).join('') +
-      `<span>${svgPino(true, 17, 3, 'Área 7')} sede (nº da área)</span><span>${svgPino(false, 15, 3)} congregação</span>`;
+    let fechada = innerWidth <= 760;
+    try { const g = localStorage.getItem('legenda-fechada'); if (g) fechada = g === '1'; } catch { /* ignora */ }
+    d.classList.toggle('fechada', fechada);
+    d.innerHTML = `<button type="button" class="leg-titulo" aria-expanded="${!fechada}">Legenda</button><div class="leg-corpo">` + [1, 2, 3, 4, 5].map((st) => `<span><i class="leg-setor" style="background:${COR_SETOR[st]}"></i>Setor ${st}</span>`).join('') +
+      `<span>${svgPino(true, 17, 3, 'Área 7')} sede (nº da área)</span><span>${svgPino(false, 15, 3)} congregação</span></div>`;
     L.DomEvent.disableClickPropagation(d);
+    d.querySelector('.leg-titulo').addEventListener('click', (e) => {
+      const f = d.classList.toggle('fechada'); e.currentTarget.setAttribute('aria-expanded', String(!f));
+      try { localStorage.setItem('legenda-fechada', f ? '1' : '0'); } catch { /* ignora */ }
+    });
     return d;
   };
   legendaMapa.addTo(mapa);
@@ -572,11 +675,12 @@
     $('#form-congregacao [name=area]').innerHTML = areas.map((a) => `<option>${esc(a.nome)}</option>`).join('');
   }
   // A ficha só abre quando o mapa termina de voar (aberta no meio do voo, ela ficava cortada no topo).
-  let voo = 0;
+  let voo = 0, vistaAntes = null, trocandoFicha = false;
   function irPara(c) {
     if (!temPos(c)) return;
+    if (!vistaAntes) vistaAntes = { centro: mapa.getCenter(), zoom: mapa.getZoom(), painel: $('#painel').dataset.altura || '' };
     if (innerWidth <= 760) painelRecolhido(true, false);
-    mapa.closePopup();
+    trocandoFicha = true; mapa.closePopup(); trocandoFicha = false;
     const meu = ++voo;
     mapa.once('moveend', () => { if (meu === voo) marcadores.get(c.id)?.openPopup(); });
     mapa.flyTo([c.lat, c.lng], Math.max(mapa.getZoom(), 16));
@@ -592,7 +696,44 @@
   }
   $('#lista').addEventListener('click', cliqueLista);
   $('#pendentes').addEventListener('click', cliqueLista);
-  $('#busca').addEventListener('input', () => { desenharLista(); });
+  const mqCel = matchMedia('(max-width: 760px)');
+  let tEnquadraBusca;
+  $('#busca').addEventListener('input', () => {
+    desenharLista(); aplicarApagadas(); desenharSugestoes();
+    clearTimeout(tEnquadraBusca);
+    tEnquadraBusca = setTimeout(() => {
+      const q = $('#busca').value.trim(), sel = q.length >= 2 ? filtrar().filter(temPos) : [];
+      if (sel.length && sel.length < posicionadas().length) mapa.fitBounds(L.latLngBounds(sel.map((c) => [c.lat, c.lng])).pad(0.2), { maxZoom: 15, ...folgaPainel() });
+    }, 500);
+  });
+  function desenharSugestoes() {
+    const ul = $('#sugestoes'), q = $('#busca').value.trim();
+    if (!mqCel.matches || !q || document.activeElement !== $('#busca')) { ul.hidden = true; return; }
+    const itens = filtrar().filter(temPos).slice(0, 6);
+    ul.innerHTML = itens.length ? itens.map((c) => `<li role="option" data-id="${esc(c.id)}">${miniPino(c)}<span><b>${esc(c.nome)}</b><small>${esc(c.area)}${c.bairro ? ` · ${esc(c.bairro)}` : ''}</small></span></li>`).join('')
+      : '<li class="vazio">Nenhuma congregação encontrada.</li>';
+    ul.hidden = false;
+  }
+  function escolherBusca(id) {
+    const c = congregacoes.find((x) => x.id === id); if (!c) return;
+    if (mqCel.matches) { $('#busca').value = ''; $('#busca').blur(); desenharLista(); aplicarApagadas(); }
+    $('#sugestoes').hidden = true; irPara(c);
+  }
+  $('#sugestoes').addEventListener('pointerdown', (e) => e.preventDefault());   // não perde o foco antes do toque
+  $('#sugestoes').addEventListener('click', (e) => { const li = e.target.closest('li[data-id]'); if (li) escolherBusca(li.dataset.id); });
+  $('#busca').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const c = filtrar().find(temPos); if (c) { e.preventDefault(); escolherBusca(c.id); }
+  });
+  $('#busca').addEventListener('focus', () => { if (mqCel.matches) painelRecolhido(true, false); desenharSugestoes(); });
+  $('#busca').addEventListener('blur', () => setTimeout(() => { $('#sugestoes').hidden = true; }, 150));
+  // No celular a busca fica flutuando no topo do mapa; no computador, no painel.
+  function posicionarBusca() {
+    const b = $('#busca'), caixa = $('#busca-flutuante');
+    if (mqCel.matches) { caixa.insertBefore(b, $('#sugestoes')); caixa.hidden = false; b.placeholder = 'Buscar congregação, área ou bairro'; }
+    else { $('#aba-congregacoes').insertBefore(b, $('#abas-setor')); caixa.hidden = true; b.placeholder = 'Buscar congregação, área ou bairro…'; }
+  }
+  mqCel.addEventListener('change', posicionarBusca); posicionarBusca();
 
   // ---------- Formulário ----------
   let editando = null;
@@ -603,7 +744,11 @@
     ['nome', 'area', 'bairro', 'localidade', 'dirigente', 'endereco', 'observacoes'].forEach((k) => { f[k].value = c?.[k] ?? ''; });
     f.sede_area.checked = !!c?.sede_area;
     f.nome.readOnly = !ehAdmin(); f.area.disabled = !ehAdmin();
-    $('#dlg-coords').textContent = c && temPos(c) ? `Posição: ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}` : 'Ainda não posicionada no mapa.';
+    const pos = c && temPos(c), bNoMapa = pos ? bairroDe(c) : '';
+    if (pos && !f.bairro.value) f.bairro.value = bNoMapa;
+    $('#dlg-coords').textContent = pos ? `Está no mapa${bNoMapa ? `, bairro ${bNoMapa}` : ''}.` : 'Ainda não está no mapa.';
+    $('#dlg-coords').title = pos ? `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}` : '';
+    $('#dlg-posicionar').lastChild.textContent = pos ? 'Mover no mapa' : 'Posicionar no mapa';
     $('#dlg-msg').textContent = ''; $('#dlg-historico').innerHTML = '';
     $('#dlg-congregacao').showModal();
   }
@@ -660,7 +805,7 @@
   // ---------- Posicionar ----------
   function iniciarPosicionamento(c) {
     if (!podeEditar(c)) return;
-    posicionando = c; mapa.closePopup();
+    posicionando = c; vistaAntes = null; mapa.closePopup();
     $('#instrucao').innerHTML = `Clique no mapa para posicionar: <b>${esc(c.nome)}</b> (${esc(c.area)}) <button id="cancelar-pos">Cancelar</button>`;
     $('#instrucao').hidden = false; mapa.getContainer().style.cursor = 'crosshair';
     mapa.getContainer().classList.add('posicionando');
@@ -895,7 +1040,7 @@
     camadas.ibge.clearLayers();
     const meu = ++nTema;
     const tema = $('#tema-ibge').value, leg = $('#legenda-ibge');
-    if (!tema) { leg.innerHTML = ''; mapa.removeLayer(camadas.ibge); return; }
+    if (!tema) { leg.innerHTML = ''; mostrarLegendaTema(''); mapa.removeLayer(camadas.ibge); return; }
     try { await carregarIBGE(); } catch { if (meu === nTema) leg.innerHTML = SEM_IBGE; return; }
     if (meu !== nTema) return;   // o tema foi trocado enquanto os setores carregavam
     const props = ibge.setores.features.map((f) => f.properties);
@@ -913,7 +1058,7 @@
       const pop = props.filter((p) => p.fcu).reduce((s, p) => s + p.pop, 0), tot = props.reduce((s, p) => s + p.pop, 0);
       legenda = `<b>Favelas e comunidades urbanas (IBGE)</b><div><i style="background:${COR_FCU}"></i>setor em favela ou comunidade urbana: ${num(pop)} hab. (${num((100 * pop) / tot, 1)}%)</div>`;
     } else {
-      if (!posicionadas().length) { leg.innerHTML = '<p class="dica">Posicione congregações no mapa para ver este tema.</p>'; return; }
+      if (!posicionadas().length) { leg.innerHTML = '<p class="dica">Posicione congregações no mapa para ver este tema.</p>'; mostrarLegendaTema(''); return; }
       const qs = [500, 1000, 1500, 2500];
       const dist = new Map(acesso().map((s) => [s.f, s.prox?.d]));
       cor = (p, f) => AZUL[classe(dist.get(f), qs)];
@@ -932,7 +1077,8 @@
       },
     }).addTo(camadas.ibge);
     camadas.ibge.addTo(mapa);
-    leg.innerHTML = legenda;
+    leg.innerHTML = legenda; mostrarLegendaTema(legenda);
+    if (mapa.getZoom() > 14) enquadrarDistrito(true);
   }
   $('#tema-ibge').addEventListener('change', desenharTemaIBGE);
 
@@ -1009,8 +1155,12 @@
     '#cam-raios': [camadas.raios, desenharRaios],
   };
   Object.entries(camadasEstudo).forEach(([chk, [camada, desenhar]]) => $(chk).addEventListener('change', (e) => {
-    if (e.target.checked) { desenhar?.(); camada.addTo(mapa); } else mapa.removeLayer(camada);
+    if (e.target.checked) { desenhar?.(); camada.addTo(mapa); if (desenhar && mapa.getZoom() > 14) enquadrarDistrito(true); } else mapa.removeLayer(camada);
   }));
+  const legendaTema = L.control({ position: 'bottomleft' });
+  legendaTema.onAdd = () => { const d = L.DomUtil.create('div', 'legenda-tema'); d.hidden = true; L.DomEvent.disableClickPropagation(d); return d; };
+  legendaTema.addTo(mapa);
+  function mostrarLegendaTema(html) { const d = legendaTema.getContainer(); d.innerHTML = html; d.hidden = !html; }
   $('#raio').addEventListener('input', (e) => {
     $('#raio-valor').textContent = `${(e.target.value / 1000).toFixed(e.target.value % 1000 ? 2 : 1).replace('.', ',')} km`;
     if ($('#cam-raios').checked) desenharRaios();
@@ -1197,6 +1347,7 @@
   // Recolher/abrir o painel lateral (computador: desliza para a esquerda; celular: desce). Lembra a escolha.
   function painelRecolhido(sim, salvar = true) {
     $('#painel').classList.toggle('oculto', sim);
+    $('#painel').dataset.altura = sim ? 'baixo' : 'meio';
     $('#alternar-painel').setAttribute('aria-expanded', String(!sim));
     $('#alternar-painel').title = sim ? 'Mostrar painel' : 'Recolher painel';
     $('#alternar-painel').textContent = innerWidth <= 760 ? '☰' : (sim ? '›' : '‹');
@@ -1204,6 +1355,44 @@
   }
   $('#alternar-painel').addEventListener('click', () => painelRecolhido(!$('#painel').classList.contains('oculto')));
   try { if (innerWidth > 760 && localStorage.getItem('painel-recolhido') === '1') painelRecolhido(true, false); else painelRecolhido($('#painel').classList.contains('oculto'), false); } catch { /* ignora */ }
+
+  // No celular, "oculto" é a altura baixa: fica à vista a alça, o título e as abas.
+  function alturaPainel(a) {
+    painelRecolhido(a === 'baixo', false);
+    if (a === 'cheio') $('#painel').dataset.altura = 'cheio';
+  }
+  function medirEspia() {
+    const pn = $('#painel'), ab = $('#abas-principais'), alvo = ab.offsetParent ? ab : $('#painel header');
+    $('#app').style.setProperty('--espia', `${alvo.offsetTop + alvo.offsetHeight + 6}px`);
+  }
+  addEventListener('resize', medirEspia);
+  {
+    const pn = $('#painel'); let ini = null;
+    const topos = () => {
+      const app = $('#app').getBoundingClientRect(), esp = parseFloat(getComputedStyle(pn).getPropertyValue('--espia')) || 110;
+      return { cheio: app.bottom - pn.offsetHeight, meio: app.bottom - app.height * 0.52, baixo: app.bottom - esp };
+    };
+    const ciclo = () => alturaPainel({ baixo: 'meio', meio: 'cheio', cheio: 'meio' }[pn.dataset.altura] || 'meio');
+    pn.addEventListener('pointerdown', (e) => {
+      if (!mqCel.matches || !e.target.closest('.alca, #painel header') || e.target.closest('a, button')) return;
+      ini = { y: e.clientY, t: pn.getBoundingClientRect().top, tempo: Date.now(), moveu: false };
+    });
+    addEventListener('pointermove', (e) => {
+      if (!ini) return;
+      const dy = e.clientY - ini.y; if (Math.abs(dy) > 6) ini.moveu = true; if (!ini.moveu) return;
+      const t = topos(), topo = Math.min(t.baixo, Math.max(t.cheio, ini.t + dy));
+      pn.style.transition = 'none'; pn.style.transform = `translateY(${topo - t.cheio}px)`;
+    });
+    addEventListener('pointerup', (e) => {
+      if (!ini) return;
+      const i = ini; ini = null; pn.style.transition = ''; pn.style.transform = '';
+      if (!i.moveu) { if (e.target.closest('.alca')) ciclo(); return; }
+      const t = topos(), v = (e.clientY - i.y) / Math.max(1, Date.now() - i.tempo), alvo = i.t + (e.clientY - i.y) + v * 180;
+      alturaPainel(Object.entries(t).sort((a, b) => Math.abs(a[1] - alvo) - Math.abs(b[1] - alvo))[0][0]);
+    });
+    $('#alca-painel').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ciclo(); } });
+    $('#abas-principais').addEventListener('click', () => { if (mqCel.matches && pn.dataset.altura === 'baixo') alturaPainel('meio'); });
+  }
 
   function atualizarTudo() {
     cacheAcesso = null;
@@ -1627,22 +1816,31 @@
   }
 
   // No computador o painel fica por cima do mapa: enquadramentos deixam espaço para ele.
-  const folgaPainel = () => ({ paddingTopLeft: [innerWidth > 760 && !$('#painel').classList.contains('oculto') ? 370 : 10, 10], paddingBottomRight: [10, 10] });
+  // No celular desconta a busca no topo e a parte do painel que cobre o mapa embaixo.
+  const folgaPainel = () => {
+    const pn = $('#painel'), cel = innerWidth <= 760, aberto = !pn.classList.contains('oculto');
+    const baixo = cel ? Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top) : 0;
+    return { paddingTopLeft: [!cel && aberto ? 370 : 10, cel ? 70 : 10], paddingBottomRight: [10, baixo + 10] };
+  };
+  // Enquadra as congregações (no celular, o "miolo": sem as 10% mais afastadas de cada lado) na parte livre do mapa.
+  function enquadrarDistrito(animar = false) {
+    const todas = posicionadas();
+    if (todas.length <= 3) { if (bairros) mapa.fitBounds(L.geoJSON(bairros).getBounds(), { ...folgaPainel(), animate: animar }); return; }
+    let cs = todas;
+    if (innerWidth <= 760) {
+      const corte = (v) => { const o = v.slice().sort((x, y) => x - y), k = Math.floor(o.length * 0.1); return [o[k], o[o.length - 1 - k]]; };
+      const [la0, la1] = corte(todas.map((c) => c.lat)), [ln0, ln1] = corte(todas.map((c) => c.lng));
+      cs = todas.filter((c) => c.lat >= la0 && c.lat <= la1 && c.lng >= ln0 && c.lng <= ln1);
+      if (cs.length < 3) cs = todas;
+    }
+    const snap = mapa.options.zoomSnap; mapa.options.zoomSnap = 0.25;   // enquadra sem arredondar o zoom para baixo
+    mapa.fitBounds(L.latLngBounds(cs.map((c) => [c.lat, c.lng])).pad(0.05), { ...folgaPainel(), animate: animar });
+    mapa.options.zoomSnap = snap;
+  }
   function abrirMapa(aba) {
     mostrarTela('#app');
-    mapa.invalidateSize();
-    // No celular, abre no "miolo" (onde está a maioria das congregações, sem as 10% mais afastadas de cada lado),
-    // enquadrado na parte do mapa que o painel não cobre — em vez do distrito inteiro espremido.
-    if (!mapaJaAberto && innerWidth <= 760 && posicionadas().length > 3) {
-      const corte = (v) => { const o = v.slice().sort((x, y) => x - y), k = Math.floor(o.length * 0.1); return [o[k], o[o.length - 1 - k]]; };
-      const todas = posicionadas(), [la0, la1] = corte(todas.map((c) => c.lat)), [ln0, ln1] = corte(todas.map((c) => c.lng));
-      let cs = todas.filter((c) => c.lat >= la0 && c.lat <= la1 && c.lng >= ln0 && c.lng <= ln1);
-      if (cs.length < 3) cs = todas;
-      const snap = mapa.options.zoomSnap; mapa.options.zoomSnap = 0.25;   // enquadra sem arredondar o zoom para baixo
-      const pn = $('#painel'), cobre = pn.classList.contains('oculto') ? 0 : Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top);
-      mapa.fitBounds(L.latLngBounds(cs.map((c) => [c.lat, c.lng])).pad(0.05), { paddingTopLeft: [10, 60], paddingBottomRight: [10, cobre + 30], animate: false }); mapa.options.zoomSnap = snap; mapaJaAberto = true;
-    }
-    if (!mapaJaAberto && bairros) { mapa.fitBounds(L.geoJSON(bairros).getBounds(), folgaPainel()); mapaJaAberto = true; }
+    mapa.invalidateSize(); medirEspia();
+    if (!mapaJaAberto && (posicionadas().length || bairros)) { enquadrarDistrito(false); mapaJaAberto = true; }
     const botao = aba && $(`#abas-principais [data-aba="${aba}"]`);
     if (botao && !botao.hidden) botao.click();
   }
