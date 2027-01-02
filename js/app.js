@@ -1414,7 +1414,7 @@
   let visitante = false;
   async function abrirVisitante(chave) {
     visitante = true; document.body.classList.add('visitante');
-    document.title = 'Mapa das Congregações – AD Distrito Icoaraci';
+    document.title = 'Mapa virtual da AD Icoaraci';
     perfil = { papel: 'visitante', nome: 'Visitante' };
     aplicarPermissoes();
     if (Dados.modo !== 'nuvem') { mostrarTela('#tela-visita'); return; }
@@ -1431,7 +1431,8 @@
   }
 
   // Botão "Compartilhar" (admin): cria e desativa links de visitante.
-  const linkDe = (chave) => `${location.origin}${location.pathname}?v=${chave}`;
+  // O link vai para mapa.html, que dá o título da prévia no WhatsApp e leva ao mapa (links antigos com ?v= continuam valendo).
+  const linkDe = (chave) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}mapa.html?v=${chave}`;
   async function desenharLinks() {
     const alvo = $('#links-lista'), msg = $('#link-msg');
     try {
@@ -1464,7 +1465,7 @@
       try { await navigator.clipboard.writeText(linkDe(b.dataset.linkCopiar)); msg.className = 'msg ok'; msg.textContent = 'Link copiado.'; }
       catch { prompt('Copie o link:', linkDe(b.dataset.linkCopiar)); }
     } else if (b.dataset.linkEnviar) {
-      const url = linkDe(b.dataset.linkEnviar), texto = 'Mapa das Congregações · Assembleia de Deus Distrito Icoaraci';
+      const url = linkDe(b.dataset.linkEnviar), texto = 'Mapa das Congregações · Assembleia de Deus';
       if (navigator.share) { try { await navigator.share({ title: texto, text: texto, url }); } catch { /* cancelou */ } }
       else window.open(`https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}`, '_blank', 'noopener');
     } else if (b.dataset.linkDesativar) {

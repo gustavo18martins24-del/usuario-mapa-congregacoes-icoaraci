@@ -44,6 +44,9 @@ const preparar = async (ctx, estado) => {
   await p.screenshot({ path: path.join(SAIDA, 'v1-compartilhar.png') });
   const estado = await p.evaluate(() => JSON.parse(localStorage.getItem('supabase-simulado')));
   const chave = estado.mapa_links[0].chave;
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copiado = t; } }, configurable: true }));
+  await p.click(`[data-link-copiar="${chave}"]`); await p.waitForTimeout(200);
+  confere((await p.evaluate(() => window.__copiado || '')).endsWith(`/mapa.html?v=${chave}`), 'link copiado aponta para mapa.html (título da prévia)');
   confere(/^[0-9a-f]{32}$/.test(chave), 'chave longa e aleatória');
   await p.click('#link-fechar');
 
@@ -63,7 +66,10 @@ const preparar = async (ctx, estado) => {
     await pv.goto(url); await pv.waitForTimeout(2500);
     return [ctx, pv];
   };
-  let [ctxV, v] = await visitar(`${BASE}?v=${chave}`, { deviceScaleFactor: 2 });
+  // O link enviado é mapa.html?v=… (título da prévia no WhatsApp); ele leva ao mapa com a mesma chave.
+  let [ctxV, v] = await visitar(`${BASE}mapa.html?v=${chave}`, { deviceScaleFactor: 2 });
+  confere(new URL(v.url()).search === `?v=${chave}` && !v.url().includes('mapa.html'), 'mapa.html leva ao mapa com a chave');
+  confere(await v.title() === 'Mapa virtual da AD Icoaraci', 'aba do visitante se chama "Mapa virtual da AD Icoaraci"');
   confere(await v.isVisible('#app') && !(await v.isVisible('#tela-login')), 'link abre o mapa direto, sem login');
   confere(await v.locator('.leaflet-marker-icon').count() > 50, 'visitante vê as congregações no mapa');
   confere(!(await v.isVisible('.voltar-inicio')) && !(await v.isVisible('#abas-principais')) && !(await v.isVisible('#btn-compartilhar')), 'sem Início, sem abas Análise/Cadastro, sem Compartilhar');
