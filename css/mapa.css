@@ -26,16 +26,25 @@
 .leg-corpo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 5px; }
 .legenda-mapa.fechada .leg-corpo { display: none; }
 
-/* ---------- pinos: de longe, bolinhas na cor do setor (sedes com o número da área) ---------- */
-.mapa-longe .marcador .svg-pino { visibility: hidden; }
-.mapa-longe .leaflet-marker-icon, .mapa-longe .marcador { pointer-events: none; }
-.mapa-longe .marcador::before { content: ''; position: absolute; left: 50%; bottom: 0; box-sizing: border-box; width: 12px; height: 12px;
-  transform: translate(-50%, 50%); border-radius: 50%; background: var(--cor); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  pointer-events: auto; cursor: pointer; }
-.mapa-longe .marcador.sede::before { content: attr(data-num); width: 21px; height: 21px; font: 800 10px/17px Inter, system-ui, sans-serif;
+/* ---------- pinos: de longe, bolinhas na cor do setor (sedes com o número da área) ----------
+   A troca é animada: o pino encolhe até o chão enquanto a bolinha cresce no mesmo ponto (e vice-versa). */
+.marcador .svg-pino { transform-origin: 50% 100%; transition: transform .5s cubic-bezier(.22, .61, .36, 1), opacity .4s ease; }
+.marcador::before { content: ''; position: absolute; left: 50%; bottom: 0; box-sizing: border-box; width: 12px; height: 12px;
+  transform: translate(-50%, 50%) scale(.2); opacity: 0; border-radius: 50%; background: var(--cor); border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35); pointer-events: none; cursor: pointer;
+  transition: transform .5s cubic-bezier(.22, .61, .36, 1), opacity .4s ease; }
+.marcador.sede::before { content: attr(data-num); width: 21px; height: 21px; font: 800 10px/17px Inter, system-ui, sans-serif;
   color: var(--tinta); text-align: center; box-shadow: 0 0 0 1px rgba(42, 42, 42, .55), 0 1px 3px rgba(0, 0, 0, .3); }
+.mapa-longe .marcador .svg-pino { transform: scale(.25); opacity: 0; }
+.mapa-longe .marcador::before { transform: translate(-50%, 50%) scale(1); opacity: 1; pointer-events: auto; }
+.mapa-longe .leaflet-marker-icon, .mapa-longe .marcador { pointer-events: none; }
+.marcador .rotulo { transition: margin-top .5s ease; animation: rotulo-entra .45s ease-out; }
+@keyframes rotulo-entra { from { opacity: 0; } to { opacity: 1; } }
 .mapa-longe .marcador .rotulo { margin-top: 8px; }
 .mapa-longe .marcador.sede .rotulo { margin-top: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .marcador .svg-pino, .marcador::before, .marcador .rotulo { transition: none; animation: none; }
+}
 /* congregação aberta: halo no chão do pino */
 .marcador.selecionada::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 30px; height: 30px; border-radius: 50%;
   transform: translate(-50%, 50%); background: rgba(36, 91, 99, .28); animation: halo 1.8s ease-out infinite; z-index: -1; }

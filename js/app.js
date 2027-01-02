@@ -330,6 +330,8 @@
     document.body.classList.toggle('mapa-longe', z < 15);   // de longe, pinos viram bolinhas na cor do setor
   };
   mapa.on('zoomend', zoomRotulos); zoomRotulos();
+  // A troca bolinha/pino começa junto com a animação do zoom, não depois dela.
+  mapa.on('zoomanim', (e) => document.body.classList.toggle('mapa-longe', e.zoom < 15));
   // Rótulos que esbarram em outro ficam escondidos. Prioridade: ficha aberta, sede, congregação, localidade, bairro.
   let tRotulos = 0;
   const agendarRotulos = () => { cancelAnimationFrame(tRotulos); tRotulos = requestAnimationFrame(arrumarRotulos); };
@@ -354,6 +356,7 @@
     [...$$('#mapa .rotulo-localidade'), ...$$('#mapa .rotulo-bairro')].forEach((el) => el.classList.toggle('rotulo-oculto', !cabe(el)));
   }
   mapa.on('zoomend moveend', agendarRotulos);
+  mapa.on('zoomend', () => setTimeout(agendarRotulos, 550));   // de novo quando a troca bolinha/pino termina
 
   // ---------- Bairros e localidades ----------
   async function carregarGeografia() {
