@@ -544,7 +544,7 @@
   function folgaFicha(popup) {
     const pn = $('#painel'), aberto = !pn.classList.contains('oculto'), cel = innerWidth <= 760;
     const baixo = cel ? Math.max(0, $('#mapa').getBoundingClientRect().bottom - pn.getBoundingClientRect().top) : 0;
-    popup.options.autoPanPaddingTopLeft = L.point((!cel && aberto ? pn.offsetWidth : 0) + 16, cel ? 68 : 16);
+    popup.options.autoPanPaddingTopLeft = L.point((!cel && aberto ? pn.offsetWidth : 0) + 16, cel ? 68 : 100);
     popup.options.autoPanPaddingBottomRight = L.point(16, baixo + 16);
     popup._adjustPan();
   }

@@ -138,8 +138,10 @@
   .leaflet-control-attribution { font-size: 8.5px !important; opacity: .75; max-width: 62vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #app { overflow: clip; }
   #painel[data-altura=cheio] ~ #mapa .leaflet-control-container { display: none; }
-  .ficha-aberta .leaflet-top { opacity: 0; pointer-events: none; }
-  .leaflet-top { transition: opacity .2s; }
+  /* ficha aberta: os botões de cima somem de verdade (transparentes, eles ainda pegariam o toque no X) */
+  .ficha-aberta .leaflet-top { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+  .ficha-aberta .leaflet-top * { pointer-events: none !important; }
+  .leaflet-top { transition: opacity .2s, visibility 0s; }
 }
 
 /* ---------- link de visitante: só o essencial (sem satélite, imprimir e "Distrito") ---------- */
