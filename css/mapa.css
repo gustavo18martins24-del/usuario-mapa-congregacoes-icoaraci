@@ -144,3 +144,12 @@
 
 /* ---------- link de visitante: só o essencial (sem satélite, imprimir e "Distrito") ---------- */
 body.visitante .troca-base, body.visitante .botao-imprimir, body.visitante .botao-distrito { display: none !important; }
+
+/* ---------- X da ficha: bolinha clara com X escuro, visível em qualquer cor de setor ---------- */
+.leaflet-container .leaflet-popup-close-button { top: 9px !important; right: 9px !important; width: 30px !important; height: 30px !important;
+  display: flex !important; align-items: center; justify-content: center; padding: 0 !important; border-radius: 50%;
+  background: rgba(255, 255, 255, .94) !important; color: #1F2A2B !important; font: 400 22px/1 Inter, system-ui, sans-serif !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3); z-index: 2; }
+.leaflet-container .leaflet-popup-close-button span { margin-top: -2px; }
+.leaflet-container .leaflet-popup-close-button:hover, .leaflet-container .leaflet-popup-close-button:focus-visible { background: #fff !important; color: #000 !important; }
+.fx-topo .fx-titulo { padding-right: 34px; }
